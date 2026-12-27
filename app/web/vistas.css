@@ -1,0 +1,1623 @@
+/* ftpstalker — lo propio de cada vista: rejilla del panel, ficha y
+   cronología, árbol, comparar, formulario, ajustes y acceso.
+
+   Aquí se montan las piezas: las superficies, botones, campos, insignias y
+   contadores viven en componentes.css y los tokens del manual en tokens.css,
+   con los alias en español en base.css.
+
+   Los @keyframes propios van con prefijo v- para no chocar con los
+   compartidos de base.css. */
+
+:root {
+  --av-accent: var(--azul-boton);
+  --av-on-accent: var(--color-on-accent);
+  --av-soft: var(--texto-2);
+  --av-line: var(--linea);
+  --av-edge: var(--linea-media);
+  --av-field: var(--entrada);
+  --av-radius: var(--r-s);
+  --av-ok: var(--verde-fuerte);
+  --av-bad: var(--rojo-fuerte);
+  --av-bell: var(--azul-boton);
+  --av-on-bell: var(--color-on-accent);
+  --av-surface: var(--tarjeta);
+  --av-text: var(--texto);
+  --av-pop-line: var(--linea-media);
+}
+
+/* ============================================================
+   Panel (#/): estado del conjunto, rejilla y tarjeta de servidor
+   ============================================================ */
+
+/* Una línea tranquila bajo «Servidores»: cuántos hay, si algo va mal y
+   cuánto se ha movido. No es un cuadro de mandos, es una frase. */
+.estado-conjunto {
+  display: flex; flex-wrap: wrap; align-items: baseline;
+  gap: var(--e1) var(--e3);
+  margin: calc(var(--e2) * -1) 0 var(--e5);
+  font-size: var(--txt-s);
+  color: var(--texto-2);
+}
+/* El separador lo pone el CSS: así app.js solo emite un <span> por dato.
+   Va COLGADO DEL DATO ANTERIOR (::after) y no delante del siguiente: cuando
+   la línea se parte en el móvil, un punto medio abriendo renglón se lee como
+   una viñeta perdida. Colgado atrás se queda al final de la línea de arriba,
+   que es lo tipográficamente correcto. */
+.estado-conjunto > span:not(:last-child)::after {
+  content: '·';
+  margin-inline-start: var(--e3);
+  color: var(--texto-3);
+}
+.estado-conjunto b {
+  font-family: var(--mono); font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--texto);
+}
+.estado-conjunto .mal, .estado-conjunto .mal b { color: var(--rojo-fuerte); }
+
+.rejilla-srv {
+  display: grid;
+  /* min(100%, …) evita que en una pantalla estrecha la columna mínima
+     desborde la página antes de que salte la consulta de medios */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: var(--e4);
+}
+
+/* ---------- tarjeta de servidor ---------- */
+
+/* La superficie base. Vive aquí y no en componentes.css porque las dos
+   únicas tarjetas del panel son de esta vista; lo genérico es solo esto. */
+.tarjeta {
+  display: block;
+  background: var(--capa-1);
+  border: var(--rule-width) solid var(--linea);
+  border-radius: var(--r-g);
+}
+
+/* Columna flexible con el pie anclado abajo: así las tarjetas de una misma
+   fila acaban igual de altas sin dejar el hueco muerto del centro. */
+.tarjeta-srv {
+  position: relative;
+  display: flex; flex-direction: column;
+  padding: var(--e4) var(--e4) var(--e3);
+  isolation: isolate;
+  transition:
+    border-color var(--v-3) var(--sal),
+    background-color var(--v-3) var(--sal),
+    opacity var(--v-3) var(--sal);
+}
+/* background-color y no el atajo: el atajo borraría la barra de acento del
+   estado de error, que viaja como imagen de fondo */
+.tarjeta-srv:hover,
+.tarjeta-srv:focus-visible {
+  background-color: var(--capa-2);
+  border-color: var(--linea-2);
+}
+
+/* 1. nombre + cifrado */
+.tarjeta-srv-cab {
+  display: flex; align-items: center; gap: var(--e2);
+  min-width: 0;
+}
+.tarjeta-srv-cab h3 {
+  flex: 1; min-width: 0;
+  font-size: var(--txt-l); font-weight: var(--font-weight-bold);
+  letter-spacing: -.01em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* insignia de cifrado: discreta, a la derecha del nombre */
+.tarjeta-srv-tls {
+  flex: none;
+  font-family: var(--mono); font-size: var(--txt-xs); letter-spacing: var(--letter-spacing-1);
+  color: var(--texto-3);
+}
+
+/* 2. host:puerto */
+.tarjeta-srv-host {
+  display: flex; align-items: center; gap: var(--e1);
+  margin-top: 2px;
+  font-family: var(--mono); font-size: var(--txt-xs);
+  color: var(--texto-2);
+  min-width: 0;
+}
+.tarjeta-srv-host > span {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* 3. fila de pulso: la chispa a todo el ancho y las cifras justo debajo,
+   alineadas con ella. Es el arreglo del hueco del medio. */
+.tarjeta-srv-pulso {
+  display: grid; gap: var(--e2);
+  /* El sobrante de la tarjeta se lo queda el pulso, no el hueco que queda
+     debajo: si no, una tarjeta en error (sin pastillas) sube la chispa 35 px
+     respecto a sus vecinas y las tres de una fila dejan de estar a la misma
+     altura, que es justo lo que se compara de un vistazo. */
+  margin-top: auto; padding-top: var(--e4);
+}
+/* la chispa y sus estados son pieza de componentes.css; aquí solo se le da
+   el ancho de la tarjeta, que es lo que la vista aporta */
+.tarjeta-srv-cifras {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--e3);
+  /* la ranura se reserva aunque no haya pastillas (tarjeta en error o primera
+     foto): con 1.4rem no llegaba, una .cnt mide 27 px */
+  min-height: 1.7rem;
+}
+
+/* 4. pie: último a la izquierda, próximo a la derecha.
+   .tarjeta-srv-tiempos es el nombre viejo del mismo sitio. */
+.tarjeta-srv-pie,
+.tarjeta-srv-tiempos {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: var(--e3); flex-wrap: wrap;
+  padding-top: var(--e2);
+  border-top: 1px solid var(--linea);
+  font-size: var(--txt-xs); color: var(--texto-2);
+}
+.tarjeta-srv-pie + .tarjeta-srv-pulso,
+.tarjeta-srv-tiempos + .tarjeta-srv-pulso { margin-top: var(--e3); }
+
+/* ---------- estados de la tarjeta ---------- */
+
+/* error: barra de acento a la izquierda y el motivo escrito. Un punto rojo
+   pequeño no cuenta lo que ha pasado.
+   Va como imagen de fondo y no como pseudoelemento para poder pintarla
+   también bajo el borde sin recortar con overflow, que tumbaría la barra de
+   progreso del estado «escaneando», que sobresale a propósito.
+   Las dos propiedades de debajo NO son adorno:
+   · sin `no-repeat` el mosaico se repite y pinta 3 px rojos empezando en el
+     borde DERECHO — el hilo huérfano que se veía en las tarjetas en error;
+   · con el origen en la caja de padding la barra arrancaba 1 px hacia dentro
+     y de punta cuadrada, dejando asomar el borde gris por fuera. En
+     border-box ocupa el borde y la recorta la esquina, que es lo prometido. */
+.tarjeta-srv--error {
+  background-image: linear-gradient(to right, var(--rojo) 0 3px, transparent 3px);
+  background-repeat: no-repeat;
+  background-origin: border-box;
+}
+.tarjeta-srv-error {
+  display: flex; align-items: center; gap: var(--e1);
+  margin-top: var(--e2);
+  min-width: 0;
+  font-size: var(--txt-xs);
+  color: var(--rojo-fuerte);
+}
+.tarjeta-srv-error .ico { flex: none; }
+.tarjeta-srv-error > span {
+  min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* En pausa: NUNCA una opacidad sobre el bloque entero. Atenuar así se come
+   a la vez texto, fondo y borde, y la pieza deja de leerse como tarjeta y
+   parece un hueco en la rejilla. Aquí la superficie, el borde, el nombre, el
+   host y las cifras se quedan a pleno contraste; lo único que se apaga es el
+   dibujo de la chispa, que es un gráfico y no un texto. Atenuar también la
+   fila de pulso entera repetiría el fallo: dentro va «primera foto» o «sin
+   cambios», que son texto y tienen que pasar AA igual que el resto. */
+.tarjeta-srv--pausa .chispa-svg {
+  opacity: .5;
+  transition: opacity var(--v-3) var(--sal);
+}
+.tarjeta-srv--pausa:hover .chispa-svg,
+.tarjeta-srv--pausa:focus-visible .chispa-svg { opacity: 1; }
+
+/* Y el estado se dice con PALABRAS, que es lo que de verdad se lee: la misma
+   pastilla que usa la ficha. Va en la línea del host y no junto al nombre
+   porque ahí ya vive la insignia de cifrado: con las dos, el nombre del
+   servidor se recortaba a «Servidor en p…», y truncar la identidad para
+   contar un estado es cambiar un problema por otro peor.
+   Su sitio natural es app.js (un <span class="tag">), pero mientras no esté
+   ahí más vale la etiqueta escrita aquí que un estado contado solo con gris. */
+.tarjeta-srv--pausa .tarjeta-srv-host::after {
+  content: 'en pausa';
+  flex: none;
+  margin-inline-start: var(--e1);
+  padding: 0 var(--space-2);
+  border: var(--rule-width) solid var(--linea);
+  border-radius: var(--radius-1);
+  background: var(--capa-2);
+  font-size: var(--txt-xs);
+  color: var(--texto-2);
+  white-space: nowrap;
+}
+
+/* escaneando: la .barra-indef de componentes.css montada sobre el borde de
+   arriba, tapando también el borde de la tarjeta para que quede a ras */
+.tarjeta-srv > .barra-indef {
+  position: absolute; inset: -1px -1px auto;
+  border-radius: var(--r-g) var(--r-g) 0 0;
+  background: transparent;
+}
+
+/* sin escanear todavía: gris y con su frase, nunca «+0 −0 ~0» */
+.tarjeta-srv--virgen .tarjeta-srv-cifras { color: var(--texto-3); }
+
+/* ---------- entrada escalonada ---------- */
+
+/* Solo en la primera pintada (app.js pone la clase): el panel se repinta
+   cada sondeo y no puede reanimarse cada vez. Tope de 12 elementos. */
+@media (prefers-reduced-motion: no-preference) {
+  .rejilla-srv--entra > .tarjeta { animation: v-entra-tarjeta var(--v-4) var(--sal) both; }
+  .rejilla-srv--entra > .tarjeta:nth-child(1)  { animation-delay: 0ms; }
+  .rejilla-srv--entra > .tarjeta:nth-child(2)  { animation-delay: 26ms; }
+  .rejilla-srv--entra > .tarjeta:nth-child(3)  { animation-delay: 52ms; }
+  .rejilla-srv--entra > .tarjeta:nth-child(4)  { animation-delay: 78ms; }
+  .rejilla-srv--entra > .tarjeta:nth-child(5)  { animation-delay: 104ms; }
+  .rejilla-srv--entra > .tarjeta:nth-child(6)  { animation-delay: 130ms; }
+  .rejilla-srv--entra > .tarjeta:nth-child(7)  { animation-delay: 156ms; }
+  .rejilla-srv--entra > .tarjeta:nth-child(8)  { animation-delay: 182ms; }
+  .rejilla-srv--entra > .tarjeta:nth-child(9)  { animation-delay: 208ms; }
+  .rejilla-srv--entra > .tarjeta:nth-child(10) { animation-delay: 234ms; }
+  .rejilla-srv--entra > .tarjeta:nth-child(11) { animation-delay: 260ms; }
+  .rejilla-srv--entra > .tarjeta:nth-child(n+12) { animation-delay: 286ms; }
+
+  /* donde exista sibling-index() sale solo y sin la escalera de reglas */
+  @supports (animation-delay: calc(sibling-index() * 1ms)) {
+    .rejilla-srv--entra > .tarjeta {
+      animation-delay: calc(min(sibling-index(), 12) * 26ms);
+    }
+  }
+}
+@keyframes v-entra-tarjeta {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+/* ---------- tarjeta fantasma «añadir servidor» ---------- */
+
+.tarjeta-mas {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--e2);
+  min-height: 9.5rem;
+  /* En reposo, MENOS marcada que una tarjeta con datos dentro. Con --linea-2
+     (el borde de control, 3:1) el hueco vacío se pintaba exactamente igual
+     que el hover de las tarjetas de verdad: siete tarjetas con contenido
+     quedaban por debajo de un placeholder, y el panel enseñaba dos cosas
+     idénticas con significados distintos. --linea-2 y --azul se quedan para
+     :hover y :focus-visible, que es donde ya estaban. */
+  border-style: dashed; border-color: var(--linea-media);
+  color: var(--texto-2); font-weight: 500; font-size: var(--txt-s);
+  cursor: pointer;
+  transition: color var(--v-3) var(--sal), border-color var(--v-3) var(--sal),
+              background-color var(--v-3) var(--sal);
+}
+.tarjeta-mas:hover,
+.tarjeta-mas:focus-visible {
+  border-style: solid;
+  border-color: var(--azul);
+  background: var(--azul-suave);
+  color: var(--azul-fuerte);
+}
+
+/* ---------- estado vacío ---------- */
+
+.vacio {
+  max-width: 28rem; margin: 12vh auto 0; text-align: center;
+}
+.vacio .ico { color: var(--texto-3); }
+.vacio h2 { margin: var(--e4) 0 var(--e2); font-size: var(--txt-xl); text-wrap: balance; }
+.vacio p { margin: 0 auto var(--e5); color: var(--texto-2); text-wrap: pretty; }
+.vacio--alto { margin-top: 16vh; }          /* pantalla entera (404, sin conexión) */
+.vacio--encaja { margin-top: 3rem; }        /* dentro de una vista que ya tiene cabecera */
+
+/* caja de error inline: el mismo aspecto en las ocho vistas */
+.caja-error {
+  display: flex; align-items: flex-start; gap: var(--e2);
+  margin: var(--e1) 0;
+  padding: var(--e3) var(--e4);
+  border: 1px solid var(--rojo-linea);
+  border-radius: var(--r-m);
+  background: var(--rojo-suave);
+  color: var(--texto-2); font-size: var(--txt-s);
+  overflow-wrap: anywhere;
+}
+.caja-error .ico { color: var(--rojo); margin-top: 2px; }
+
+/* ============================================================
+   Ficha del servidor (#/srv/<id>): cabecera en dos alturas
+   ============================================================ */
+
+.srv-cab { margin-bottom: var(--e5); }
+
+/* línea 1: identidad a la izquierda, acciones a la derecha */
+.srv-cab-linea1 {
+  display: flex; align-items: center; gap: var(--e2);
+  flex-wrap: wrap;
+  margin-top: var(--e2);
+}
+.srv-cab-linea1 h1 {
+  font-size: var(--txt-2xl); font-weight: var(--font-weight-bold);
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+@supports (text-box-edge: cap text) {
+  /* cuadra ópticamente el título con el host que va a su lado */
+    /* 'text' abajo: 'alphabetic' recorta el hueco de los
+     descendentes y corta las p y las j (ver base.css). */
+  .srv-cab-linea1 h1 { text-box: trim-both cap text; }
+}
+.srv-cab-linea1 .mono { font-size: var(--txt-s); }
+/* Identidad y acciones son DOS bloques, no una tira. Con solo margin-left:auto
+   el hueco depende de lo largo que sea el nombre: en «RedIRIS · espejo de
+   Debian» el auto se agotaba y quedaban 20 px entre el host y el botón azul,
+   la misma separación que hay ENTRE botones (8 px), así que el primario
+   parecía colgar del nombre. El relleno garantiza el mínimo pase lo que pase
+   con el nombre, y el auto sigue empujando cuando sobra sitio. */
+.srv-cab-linea1 .srv-acciones {
+  margin-left: auto;
+  padding-inline-start: var(--e6);
+}
+
+/* línea 2: la tira de datos etiquetados de componentes.css. Sustituye al
+   amontonamiento de texto plano donde ruta, cadencia, próximo y totales
+   pesaban lo mismo; aquí solo se le da su sitio en la cabecera. */
+.srv-cab .tira-datos { margin-top: var(--e4); }
+/* La RUTA no se estira. Con flex:1 su caja llegaba hasta el centro de la
+   pantalla mientras el texto se quedaba a la izquierda, y el filete separador
+   —que es el border-left del dato siguiente— caía al final de esa caja
+   estirada: una raya de 1 px suelta a 600 px del valor que separaba. Con
+   0 1 auto la ruta mide lo que ocupa y el margen automático manda a CADENCIA,
+   PRÓXIMO y compañía al borde derecho, cada uno con su filete pegado. */
+.tira-dato--ancho { flex: 0 1 auto; margin-inline-end: auto; }
+
+/* la sub-cabecera vieja, mientras siga existiendo, al menos se separa bien */
+.srv-cab-sub {
+  margin-top: var(--e3);
+  display: flex; align-items: center; gap: var(--e4); flex-wrap: wrap;
+  font-size: var(--txt-s); color: var(--texto-2);
+}
+
+/* ---------- botonera ---------- */
+
+.srv-acciones {
+  display: flex; align-items: center; gap: var(--e2);
+  flex-wrap: wrap;
+}
+/* separa «editar» y «borrar» del bloque de acciones con nombre */
+.srv-acciones-hueco {
+  flex: none;
+  width: 1px; height: 1.35rem;
+  margin-inline: var(--e1);
+  background: var(--linea);
+}
+.srv-acciones .boton--icono { flex: 0 0 auto; }
+/* borrar solo se pone rojo cuando el cursor (o el foco) está encima:
+   en reposo no tiene por qué gritar */
+.srv-borrar:hover, .srv-borrar:focus-visible {
+  color: var(--rojo-fuerte);
+  background: var(--rojo-suave);
+}
+
+.srv-progreso {
+  margin-top: var(--e4);
+  padding: var(--e3) var(--e4);
+  border: 1px solid var(--azul-linea);
+  border-radius: var(--r-m);
+  background: var(--azul-suave);
+  display: flex; align-items: center; gap: var(--e2); flex-wrap: wrap;
+  font-size: var(--txt-s);
+}
+.srv-progreso .mono { color: var(--texto-2); font-size: var(--txt-xs); }
+
+/* ============================================================
+   Cronología
+   ============================================================ */
+
+/* El raíl no es una línea única del contenedor sino un trozo por item: solo
+   así una racha sin cambios puede llevar el suyo punteado. */
+.crono {
+  position: relative;
+  margin-top: var(--e3);
+  padding-left: 1.6rem;
+  /* Tope al que se pegan las rutas de carpeta: por debajo de la cabecera y
+     de la barra de filtros, que también son pegajosas. En px y no en rem
+     como --alto-cabecera: si el tope se mide en rem, basta con que el
+     usuario cambie el tamaño de letra para que la ruta se meta debajo de
+     los filtros. */
+  --tope-pegajoso: calc(var(--alto-cabecera) + var(--alto-filtros));
+  /* Canaleta de la flechita del bloque de escaneo: el icono (14 px) más su
+     hueco. La reserva TODO lo que cuelga del raíl, tenga flechita o no.
+     Sin ella cada tipo de nodo arrancaba donde le tocaba —la racha «sin
+     cambios» a 176 px, el error y «primera foto» a 190 y el título del
+     escaneo a 216— y el borde izquierdo de la columna se veía serrado de un
+     vistazo. Una columna vertical se promete entera o no se promete. */
+  --canaleta: calc(14px + var(--e3));
+}
+.crono-item { position: relative; padding-bottom: var(--e3); }
+.crono-item::after {
+  content: '';
+  position: absolute; left: -1.6rem; top: 0; bottom: 0;
+  translate: 4.5px 0;
+  width: 1px; background: var(--linea);
+}
+.crono-item:last-child::after { display: none; }
+/* el primer raíl arranca en su nodo, no encima de él */
+.crono-item:first-child::after { top: 1.15rem; }
+.crono-item--quieto:first-child::after { top: .6rem; }
+/* racha sin cambios: raíl punteado, todavía más discreto */
+.crono-item--quieto::after {
+  width: 0; background: none;
+  border-left: 1px dashed var(--linea-2);
+  opacity: .7;
+}
+
+/* nodo, coloreado por resultado */
+.crono-item::before {
+  content: '';
+  position: absolute; left: -1.6rem; top: 1.05rem; z-index: 1;
+  width: 11px; height: 11px; border-radius: var(--radius-round);
+  background: var(--capa-0);
+  border: 1.5px solid var(--texto-3);
+}
+/* Un solo idioma de puntos en toda la aplicación (ver base.css): relleno
+   verde = ocurrió y salió bien, relleno rojo = falló, azul = en marcha,
+   anillo hueco = no pasó nada. Antes el panel y la cronología usaban
+   vocabularios distintos para lo mismo. */
+.crono-item[data-nodo="ok"]::before         { border-color: var(--verde); background: var(--verde); }
+.crono-item[data-nodo="error"]::before      { border-color: var(--rojo);  background: var(--rojo); }
+.crono-item[data-nodo="escaneando"]::before { border-color: var(--azul);  background: var(--azul); }
+.crono-item--corriendo::before {
+  border-color: var(--azul); background: var(--azul);
+  outline: var(--space-1) solid transparent;
+  animation: v-latido-nodo var(--duration-spin) ease-in-out infinite;
+}
+@keyframes v-latido-nodo {
+  50% { outline-color: var(--azul-suave); }
+}
+/* sin cambios: nodo hueco y pequeño */
+.crono-item--quieto { padding-bottom: var(--e2); }
+.crono-item--quieto::before {
+  width: 5px; height: 5px;
+  left: calc(-1.6rem + 3px); top: .58rem;
+  border-width: 1px; border-color: var(--texto-3);
+  background: var(--capa-0);
+}
+/* El +1px es el borde de las tarjetas hermanas, que esta línea no tiene:
+   sin él su texto caería un píxel a la izquierda de los títulos de arriba. */
+.crono-quieto {
+  font-size: var(--txt-xs); color: var(--texto-3);
+  padding: 1px 0 1px calc(1px + var(--e4) + var(--canaleta));
+}
+
+/* Entrada de una sola vez al pintar la cronología, escalonada y con tope.
+
+   Aquí HUBO una aparición ligada al scroll (animation-timeline: view()) y hubo
+   que quitarla: un elemento solo completa su animación si le queda recorrido
+   por delante, y los últimos de la lista están al final del documento, así que
+   se quedaban clavados a media opacidad —1,5:1 medido— con la primera foto
+   entre ellos, que es la referencia contra la que se lee todo el histórico. En
+   móvil se perdían mil doscientos píxeles de contenido. Un efecto decorativo no
+   puede costar lo que se ha venido a leer. */
+@media (prefers-reduced-motion: no-preference) {
+  .crono-item { animation: v-asoma var(--v-4) var(--sal) both; }
+  .crono-item:nth-child(1) { animation-delay: 0ms; }
+  .crono-item:nth-child(2) { animation-delay: 30ms; }
+  .crono-item:nth-child(3) { animation-delay: 60ms; }
+  .crono-item:nth-child(4) { animation-delay: 90ms; }
+  .crono-item:nth-child(5) { animation-delay: 120ms; }
+  .crono-item:nth-child(6) { animation-delay: 150ms; }
+  /* del séptimo en adelante, todos a la vez: escalonar cuarenta escaneos se
+     ve lento, no elegante */
+  .crono-item:nth-child(n+7) { animation-delay: 180ms; }
+
+  @supports (animation-delay: calc(sibling-index() * 1ms)) {
+    .crono-item { animation-delay: calc(min(sibling-index(), 7) * 30ms); }
+  }
+}
+@keyframes v-asoma {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ---------- bloque de escaneo ---------- */
+
+.bloque-escaneo {
+  background: var(--capa-1);
+  border: var(--rule-width) solid var(--linea);
+  border-radius: var(--r-g);
+  /* sin overflow: hidden — recortaría el contexto de las rutas pegajosas
+     de dentro y dejarían de pegarse a la cabecera */
+  transition: border-color var(--v-3) var(--sal);
+}
+.bloque-escaneo:hover,
+.bloque-escaneo[data-abierto="1"] { border-color: var(--linea-2); }
+
+/* Rejilla de cuatro zonas con anchos DICHOS, no tres cajas flex que se
+   dimensionan solas en cada fila. Con flex pasaban las dos cosas peores de
+   la vista: (a) en el móvil «-centro» llevaba flex:1;min-width:0 y sus dos
+   hermanas ninguna regla, así que la cabecera se estrangulaba a 0 px de
+   ancho, la fecha caía en una columna de un carácter y se imprimía ENCIMA de
+   las cifras; (b) en el escritorio el borde izquierdo del bloque del medio
+   bailaba 17 px de una fila a la siguiente según lo larga que fuera la
+   pastilla de al lado, y esas cifras se leen en vertical, comparando escaneo
+   contra escaneo. Con columnas fijas todas las filas arrancan en la misma x.
+   La última es minmax(...): el mínimo cubre tres contadores de tres cifras
+   —el caso normal, y así todas las filas coinciden— y el auto deja crecer
+   cuando además hay etiqueta de motivo. */
+.bloque-cab {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) minmax(0, 21rem) minmax(11rem, auto);
+  grid-template-areas: 'flecha centro medio der';
+  align-items: center;
+  column-gap: var(--e3);
+  row-gap: var(--e2);
+  width: 100%;
+  padding: var(--e3) var(--e4);
+  border: 0; background: transparent; text-align: left; cursor: pointer;
+  border-radius: inherit;
+  transition: background-color var(--v-2) var(--ent);
+}
+.bloque-cab:hover { background: var(--capa-2); }
+.bloque-escaneo[data-abierto="1"] .bloque-cab { border-radius: var(--r-g) var(--r-g) 0 0; }
+.bloque-cab .flechita {
+  grid-area: flecha;
+  display: flex;           /* sin esto el svg arrastra el hueco del renglón */
+  color: var(--texto-3);
+  transition: transform var(--v-3) var(--sal), color var(--v-2) var(--ent);
+}
+.bloque-escaneo[data-abierto="1"] .flechita { transform: rotate(90deg); color: var(--texto-2); }
+.bloque-cab-centro { grid-area: centro; min-width: 0; }
+.bloque-cab-fecha { font-weight: var(--font-weight-bold); font-size: var(--txt-s); }
+.bloque-cab-sub {
+  display: flex; gap: var(--e3); flex-wrap: wrap;
+  margin-top: 1px;
+  font-size: var(--txt-xs); color: var(--texto-2);
+}
+.bloque-cab-sub .mono { font-variant-numeric: tabular-nums; }
+/* la fecha absoluta y la duración no se parten por dentro: o caben o bajan a
+   la línea siguiente enteras, nunca «lun, / 24 / ago / 2026,» */
+.bloque-cab-abs, .bloque-cab-dur { white-space: nowrap; }
+
+/* Zona del medio: el recuento y el tamaño de ESTA foto. Arranca donde
+   empieza su columna (justify-self) para que las tres filas formen columna. */
+.bloque-cab-medio {
+  grid-area: medio;
+  justify-self: start;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+/* El delta de tamaño llegaba de app.js pegado detrás del total con un espacio
+   pelado: «200,8 GB -110 GB» son dos cifras de tamaño seguidas y se leen como
+   un rango o como una resta. Entre paréntesis queda claro que califica a la
+   cifra de delante, que es lo que hace; el «·» del resto de la línea diría
+   «tercer dato de una lista», que es justo la confusión que hay que quitar. */
+.bloque-cab-medio > .delta--mas::before,
+.bloque-cab-medio > .delta--menos::before { content: '('; color: var(--texto-3); }
+.bloque-cab-medio > .delta--mas::after,
+.bloque-cab-medio > .delta--menos::after { content: ')'; color: var(--texto-3); }
+
+/* Zona derecha: motivo y contadores. Sin gap, la etiqueta de motivo y la
+   primera pastilla se tocaban. */
+.bloque-cab-der {
+  grid-area: der;
+  display: flex; align-items: center; justify-content: flex-end;
+  gap: var(--e2); flex-wrap: wrap;
+}
+
+.bloque-cuerpo {
+  padding: var(--e1) var(--e4) var(--e3);
+  border-top: 1px solid var(--linea);
+}
+
+/* Desplegado: aparece con un fundido corto, NO con la altura animada.
+   Animar la altura desde cero (interpolate-size + @starting-style) obliga a
+   recortar el desbordamiento, y eso cuesta dos cosas que valen más que el
+   efecto: recortar rompe el pegado de las rutas de carpeta, y si la
+   transición se queda sin fotogramas el bloque se queda clavado a cero y la
+   lista de cambios —lo más importante del producto— desaparece. Esto falla
+   abierto: sin transición, el bloque simplemente sale entero de golpe.
+   Solo opacidad, sin desplazamiento: mover el cuerpo arrastraría con él la
+   ruta pegajosa de dentro, y un `translate` permanente le crearía además un
+   contexto de apilamiento que aquí no pinta nada. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (transition-behavior: allow-discrete) {
+    .bloque-cuerpo { opacity: 1; transition: opacity var(--v-3) var(--sal); }
+    @starting-style {
+      .bloque-cuerpo { opacity: 0; }
+    }
+  }
+}
+
+/* item plano: error, primera foto, escaneo en curso.
+   El relleno izquierdo reserva la canaleta de la flechita aunque este item no
+   la tenga: así su título cae en la misma columna que el del bloque de
+   escaneo de arriba. */
+.crono-plano {
+  padding: var(--e3) var(--e4);
+  padding-inline-start: calc(var(--e4) + var(--canaleta));
+}
+.crono-plano .titu {
+  display: flex; align-items: center; gap: var(--e2); flex-wrap: wrap;
+  font-weight: var(--font-weight-bold); font-size: var(--txt-s);
+}
+.crono-plano .sub {
+  margin-top: 2px;
+  font-size: var(--txt-xs); color: var(--texto-2);
+}
+.crono-plano--error { border-color: var(--rojo-linea); }
+.crono-plano--error .titu { color: var(--rojo-fuerte); }
+/* el ⚠ se va a la canaleta, que es donde viven las marcas de este raíl, y
+   deja «escaneo fallido» alineado con los demás títulos. El tirón es el
+   ancho exacto del icono más su hueco, no la canaleta entera. */
+.crono-plano--error .titu > .ico:first-child {
+  margin-inline-start: calc((15px + var(--e2)) * -1);
+}
+.crono-plano--error .error-msg {
+  margin-top: var(--e1);
+  font-family: var(--mono); font-size: var(--txt-xs); color: var(--texto-2);
+  overflow-wrap: anywhere;
+}
+
+/* cronología sin escaneos todavía */
+.crono-vacio { padding: 2px 0 var(--e2); }
+.crono-vacio .titu { font-weight: 500; color: var(--texto-2); }
+.crono-vacio .sub { margin-top: 2px; font-size: var(--txt-s); color: var(--texto-3); }
+
+/* ---------- lista de cambios agrupada por carpeta ---------- */
+/* Es lo más importante del producto: leer de un vistazo qué se movió. */
+
+.grupo-carpeta { margin-top: var(--e3); }
+.grupo-carpeta:first-child { margin-top: var(--e2); }
+
+/* la ruta se queda pegada mientras se recorre su grupo, para no perder de
+   vista en qué carpeta estás leyendo */
+.grupo-carpeta-cab {
+  position: sticky; top: var(--tope-pegajoso); z-index: 6;
+  display: flex; align-items: center; gap: var(--e2);
+  padding: var(--e2) 0 var(--e1);
+  background: var(--capa-1);
+  /* más marcado que el hilo que separa dos filas cualesquiera: si es el
+     mismo, nada dice «aquí empieza un bloque» */
+  border-bottom: 1px solid var(--linea-media);
+  font-family: var(--mono); font-size: var(--txt-xs); color: var(--texto-2);
+  overflow-wrap: anywhere;
+}
+.grupo-carpeta-cab .ico { flex: none; color: var(--texto-3); }
+
+/* Es el ÚNICO rótulo que organiza cientos de filas y hasta ahora no tenía ni
+   una regla: la ruta pesaba menos que sus propias filas (ellas en --texto,
+   ella en --texto-2), con lo que la jerarquía quedaba del revés. */
+.grupo-carpeta-ruta {
+  min-width: 0;
+  color: var(--texto); font-weight: 500;
+}
+/* Y el recuento se pintaba EXACTAMENTE igual que la ruta —mono, --texto-2,
+   mismo cuerpo— a 8 px de ella, así que «/2026 84» se leía como una ruta rara
+   y no como «84 cambios». Empujado al otro extremo y metido en pastilla ya no
+   se confunde con un tramo de carpeta.
+   (Lo ideal sería que app.js escribiera la unidad —«84 cambios»—; desde aquí
+   no se puede, porque el singular exigiría contar. El title ya la dice.) */
+.grupo-carpeta-n {
+  flex: none;
+  margin-inline-start: auto;
+  padding: .05rem .4rem;
+  border: var(--rule-width) solid var(--linea);
+  border-radius: var(--radius-1);
+  font-size: var(--txt-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--texto-3);
+}
+
+/* Cinco columnas, y la quinta es el vacío. Con la del nombre en 1fr se comía
+   todo el sobrante y quedaban unos 730 px de nada entre «acta-4754.zip» y
+   «310,7 MB», en cada una de las cientos de filas: lo más importante del
+   producto —qué se movió y cuánto pesa— obligaba a cruzar medio monitor sin
+   nada que guiara el ojo, y las dos mitades de la fila se leían como dos
+   listas distintas. Acotando el nombre y mandando el sobrante AL FINAL,
+   nombre → tamaño → fecha forman una banda compacta y el hueco queda a la
+   derecha, donde no separa nada.
+   El minmax del tamaño no es capricho: da suelo a la columna para que la
+   fecha arranque en la misma x en todas las filas (cada fila es su propia
+   rejilla, así que sin ese suelo el ancho lo marcaría el contenido de cada
+   una) y deja crecer a las filas modificadas, que llevan «antes → después». */
+.fila-cambio {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 38ch) minmax(12rem, auto) auto 1fr;
+  align-items: center; column-gap: var(--e3);
+  padding: var(--e2) 0;
+  border-bottom: 1px solid var(--linea);
+  font-size: var(--txt-s);
+}
+.fila-cambio:last-child { border-bottom: 0; }
+.fila-cambio .nombre {
+  display: flex; align-items: center; gap: var(--e2);
+  min-width: 0;
+  font-family: var(--mono); font-size: var(--txt-xs);
+  overflow-wrap: anywhere;
+}
+.fila-cambio .nombre .ico { flex: none; color: var(--texto-3); }
+/* Tachado sí, apagado hasta --texto-2 no: ese es el mismo token que usa .tam,
+   así que en una fila borrada el nombre del archivo pesaba exactamente lo
+   mismo que su cifra de bytes mientras que en una fila nueva sí mandaba sobre
+   ella. Con cientos de borrados por escaneo, la mitad larga de la lista se
+   veía medio desvanecida y lo que saltaba a la vista eran las altas — al
+   revés de lo que hay que cazar en un vigilante de espejos. */
+.fila-cambio .nombre.borrado {
+  color: var(--texto);
+  opacity: .78;
+  text-decoration: line-through;
+  text-decoration-color: var(--texto-3);
+}
+.fila-cambio .tam, .fila-cambio .fecha {
+  font-family: var(--mono); font-size: var(--txt-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--texto-2); white-space: nowrap;
+}
+/* a la derecha de su columna: así las cifras hacen columna con sus dígitos
+   alineados y quedan pegadas a la fecha, no perdidas en medio del hueco */
+.fila-cambio .tam { text-align: right; }
+.fila-cambio .fecha { color: var(--texto-3); }
+.fila-mas {
+  padding: var(--e2) 0 2px;
+  font-size: var(--txt-xs); color: var(--texto-3);
+}
+
+/* ============================================================
+   Árbol (#/srv/<id>/arbol)
+   ============================================================ */
+
+/* minmax(0,1fr): sin esto la columna no puede encoger por debajo del ancho
+   mínimo de la tabla y en móvil se desplaza la página entera de lado. */
+.arbol-marco {
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  gap: var(--e4); align-items: start;
+}
+.arbol-marco--con-panel { grid-template-columns: minmax(0, 1fr) 21rem; }
+
+/* ---------- migas ---------- */
+
+.migas {
+  display: flex; align-items: center; gap: 2px; flex-wrap: wrap;
+  margin-bottom: var(--e3);
+  font-family: var(--mono); font-size: var(--txt-xs);
+  color: var(--texto-2);
+}
+.migas a {
+  padding: 2px var(--e1); border-radius: var(--r-s);
+  transition: background-color var(--v-2) var(--ent), color var(--v-2) var(--ent);
+}
+.migas a:hover { background: var(--capa-2); color: var(--texto); }
+/* La barra hacía dos trabajos en la misma línea: pegamento dentro de la ruta
+   base («/mirror/debian/dists/stable/main») y separador entre migas, así que
+   para orientarse había que contar barras. Aquí el «/» del marcado se calla y
+   en su sitio va un chevrón: la barra vuelve a significar solo «ruta». */
+.migas .sep {
+  color: var(--texto-3); user-select: none;
+  font-size: 0;
+}
+.migas .sep::before {
+  content: '›';
+  font-size: var(--txt-s);
+  line-height: 1;
+  margin-inline: 3px;
+}
+/* Y la ruta base es una pieza aparte —la raíz del servidor—, no el primer
+   tramo de lo que estás explorando: en un espejo largo era el 70 % de la
+   línea compitiendo en peso con las dos migas que sí son navegables.
+   Solo cuando hay algo debajo: si es la única miga, es dónde estás. */
+.migas > :first-child:not(:last-child) {
+  padding: 2px var(--e2);
+  border-radius: var(--r-s);
+  background: var(--capa-2);
+  color: var(--texto-3);
+}
+.migas > a:first-child:not(:last-child):hover { color: var(--texto); }
+.migas .actual {
+  padding: 2px var(--e1);
+  color: var(--texto); font-weight: 500;
+}
+
+/* rótulo cuando la insignia de cambio no aportaría nada porque toda la
+   carpeta lleva la misma marca (típico de la primera foto) */
+.arbol-rotulo {
+  display: inline-flex; align-items: center; gap: var(--e2);
+  margin-bottom: var(--e3);
+  padding: var(--e1) var(--e3);
+  border: var(--rule-width) solid var(--verde-linea);
+  border-radius: var(--radius-1);
+  background: var(--verde-suave);
+  font-size: var(--txt-xs);
+  color: var(--verde-fuerte);
+}
+
+/* ---------- selector de fotos ---------- */
+
+.fotos {
+  display: flex; align-items: center; flex-wrap: wrap;
+  gap: var(--e2);
+  min-width: 0;
+}
+.fotos .tag { flex: none; }
+
+/* Viajar entre fotos es lo que distingue a ftpstalker de un cliente FTP, y
+   se leía como una línea de estado: lo único que parecía un control era la
+   píldora, y las dos flechas eran glifos sin fondo, sin borde y sin caja.
+   Aquí los tres son UNA pieza segmentada de borde compartido —[‹][píldora][›]—
+   con el rótulo delante para que se sepa qué se está eligiendo. */
+@supports selector(:has(*)) {
+  .fotos:has(select)::before {
+    content: 'foto';
+    flex: none;
+    font-size: var(--txt-xs); letter-spacing: var(--letter-spacing-1);
+    color: var(--texto-3);
+  }
+}
+.fotos > [data-paso] {
+  flex: none;
+  min-height: var(--control-height);
+  width: var(--control-height);
+  padding: 0;
+  --b-borde: var(--linea-2);
+  --b-fondo: var(--capa-2);
+  --b-texto: var(--texto-2);
+}
+.fotos > [data-paso]:hover:not(:disabled) {
+  --b-fondo: var(--capa-3);
+  --b-texto: var(--texto);
+}
+/* Deshabilitada —el estado POR DEFECTO de la flecha derecha, porque se entra
+   en la foto más nueva— el apagado por opacidad la dejaba casi invisible, y
+   con una sola flecha a la vista ni se percibía que son un par. Sin opacidad
+   y en terciario sigue leyéndose como control, y se distingue de la activa
+   por el fondo y el borde. */
+.fotos > [data-paso]:disabled {
+  opacity: 1;
+  --b-texto: var(--texto-3);
+  --b-fondo: transparent;
+  --b-borde: var(--linea);
+}
+/* los bordes de la pieza se solapan 1 px: el hueco de la fila más ese píxel */
+.fotos > [data-paso="1"] {
+  border-radius: var(--r-m) 0 0 var(--r-m);
+  margin-inline-end: calc((var(--e2) + 1px) * -1);
+}
+.fotos > [data-paso="-1"] {
+  border-radius: 0 var(--r-m) var(--r-m) 0;
+  margin-inline-start: calc((var(--e2) + 1px) * -1);
+}
+/* Caso normal: un <select> nativo. Lo que se cortaba era el texto, así que
+   se le da sitio de verdad en vez de un tope de 21rem. */
+.fotos select {
+  flex: 0 1 auto;
+  width: auto; min-width: 0; max-width: min(100%, 30rem);
+  min-height: var(--control-height);
+  padding: var(--e1) var(--e2);
+  border-radius: 0;                    /* segmento del medio */
+  border-color: var(--linea-2);
+  font-size: var(--txt-xs);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+/* la regla general de inputs quita el contorno y aquí hace falta verlo:
+   el selector se maneja con el teclado. El z-index es para que el anillo no
+   quede debajo del segmento vecino, que se le solapa 1 px. */
+.fotos select:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+.fotos > :focus-visible, .fotos select:focus { position: relative; z-index: 2; }
+
+/* Donde el desplegable se pueda estilar de verdad, se estila entero.
+   Los dos selectores de «comparar» van en el mismo saco: una foto es el mismo
+   objeto en las dos pantallas y allí salían con el chevrón doble del sistema
+   y en tipografía sans, delatando que esa vista se quedó fuera del rediseño. */
+@supports (appearance: base-select) {
+  .fotos select, .fotos select::picker(select),
+  .comparar-selectores select, .comparar-selectores select::picker(select) { appearance: base-select; }
+  /* la cara del botón: aquí es un campo de formulario a todo lo ancho, no una
+     píldora, así que se queda con el borde y el radio de los demás campos */
+  .comparar-selectores select {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: var(--e2);
+    text-align: left;
+  }
+  .fotos select {
+    display: flex; align-items: center; gap: var(--e2);
+    max-width: min(100%, 30rem);
+    padding: var(--e1) var(--e2) var(--e1) var(--e3);
+    background: var(--entrada); color: var(--texto);
+    /* sin radio: es el segmento del medio de la pieza [‹][píldora][›] */
+    border: 1px solid var(--linea-2); border-radius: 0;
+    font-family: var(--mono);
+  }
+  .fotos select:hover { border-color: var(--linea-2); background: var(--capa-2); }
+  /* el botón muestra el texto de la opción elegida: si un día no cabe, que
+     lo recorte con puntos suspensivos en vez de cortarlo a hachazos, que es
+     justo el defecto que se venía a arreglar */
+  .fotos select::select-fallback-button-text,
+  .comparar-selectores select::select-fallback-button-text {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .fotos select::picker-icon,
+  .comparar-selectores select::picker-icon {
+    color: var(--texto-3);
+    transition: rotate var(--v-3) var(--sal);
+  }
+  .fotos select:open::picker-icon,
+  .comparar-selectores select:open::picker-icon { rotate: 180deg; }
+
+  .fotos select::picker(select),
+  .comparar-selectores select::picker(select) {
+    margin-top: var(--e1);
+    padding: var(--e1);
+    max-height: 60vh;
+    border: var(--rule-width) solid var(--linea-2); border-radius: var(--radius-2);
+    background: var(--capa-3);
+    box-shadow: var(--shadow-1);
+    opacity: 0;
+    transition: opacity var(--v-2) var(--sal),
+                display var(--v-2) allow-discrete, overlay var(--v-2) allow-discrete;
+  }
+  .fotos select:open::picker(select),
+  .comparar-selectores select:open::picker(select) { opacity: 1; }
+  @starting-style {
+    .fotos select:open::picker(select),
+    .comparar-selectores select:open::picker(select) { opacity: 0; }
+  }
+  .fotos select option,
+  .comparar-selectores select option {
+    display: grid; grid-template-columns: .9rem 1fr; align-items: center;
+    gap: var(--e2);
+    padding: var(--e2) var(--e2);
+    border-radius: var(--r-s);
+    font-family: var(--mono); font-size: var(--txt-xs);
+    color: var(--texto-2);
+    white-space: nowrap;
+  }
+  .fotos select option:hover,
+  .fotos select option:focus,
+  .comparar-selectores select option:hover,
+  .comparar-selectores select option:focus { background: var(--capa-2); color: var(--texto); }
+  .fotos select option:checked,
+  .comparar-selectores select option:checked { color: var(--texto); }
+  .fotos select option::checkmark,
+  .comparar-selectores select option::checkmark { color: var(--azul-fuerte); }
+}
+
+/* ---------- tabla ---------- */
+
+.tabla {
+  width: 100%; border-collapse: collapse;
+  background: var(--capa-1);
+  border: var(--rule-width) solid var(--linea);
+  border-radius: var(--r-g);
+  overflow: hidden;
+}
+.tabla-envoltura { border-radius: var(--r-g); overflow-x: auto; }
+.tabla th {
+  text-align: left;
+  padding: var(--e2) var(--e4);
+  border-bottom: var(--rule-width) solid var(--linea);
+  font-size: var(--txt-xs); font-weight: var(--font-weight-bold);
+  color: var(--texto-3);
+}
+.tabla td {
+  padding: var(--e2) var(--e4);
+  border-bottom: 1px solid var(--linea);
+  font-size: var(--txt-s);
+}
+.tabla tr:last-child td { border-bottom: 0; }
+.tabla td.num {
+  font-family: var(--mono); font-size: var(--txt-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--texto-2); white-space: nowrap; text-align: right;
+}
+.tabla .fila-entrada {
+  cursor: pointer;
+  transition: background-color var(--v-2) var(--ent);
+}
+.tabla .fila-entrada:hover { background: var(--capa-2); }
+.tabla .fila-entrada:hover .celda-nombre > span:last-child { text-decoration: underline; }
+.tabla .fila-entrada[aria-selected="true"] { background: var(--azul-suave); }
+.tabla .fila-entrada:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
+.celda-nombre {
+  display: flex; align-items: center; gap: var(--e2);
+  min-width: 0; overflow-wrap: anywhere;
+}
+.celda-nombre .ico { flex: none; color: var(--texto-3); }
+.celda-nombre .ico--dir { color: var(--azul-fuerte); }
+
+/* Filas densas de 36 px con anchos de columna fijos. El ancho fijo no es
+   estética: es lo que permite saltarse el pintado de las filas de fuera de
+   pantalla sin que las columnas bailen al desplazarse. */
+.tabla--arbol, #arbol-tabla .tabla {
+  table-layout: fixed;
+  /* Ancho del carril de magnitud que va dentro de la columna TAMAÑO. Se
+     encoge con ella y reserva 6,5 rem para el relleno y la cifra; si la
+     columna baja de ahí el cálculo sale negativo, la declaración se cae sola
+     y el carril desaparece, que es lo que hay que hacer en el móvil. */
+  --carril-tam: min(14rem, calc(100% - 6.5rem));
+}
+.tabla--arbol td, #arbol-tabla .tabla td { padding-block: var(--e2); height: 36px; }
+/* La fila era un cañón: los nombres acababan hacia los 350 px y las cifras no
+   empezaban hasta los 980, un 55 % del ancho en blanco con una línea de 1 px
+   sujetando la fila. En vez de tapar ese vacío se aprovecha: la columna del
+   tamaño se ensancha para llevar dentro el carril proporcional, que hace de
+   guía del ojo entre el nombre y su cifra y de comparación de un vistazo.
+   El ancho va en rem y NO en clamp() con porcentaje: con un porcentaje dentro
+   de una función matemática deja de ser un ancho DEFINIDO para el reparto de
+   la tabla fija, la columna vuelve a ser «auto» y se reparte el sobrante con
+   la del nombre —medido: 471 px en vez de 272—, que es justo el cañón que se
+   venía a cerrar. Las pantallas estrechas lo ajustan por consulta de medios. */
+.tabla--arbol th:nth-child(2), #arbol-tabla .tabla th:nth-child(2) { width: 21rem; }
+.tabla--arbol th:nth-child(3), #arbol-tabla .tabla th:nth-child(3) { width: 10rem; }
+.tabla--arbol th:nth-child(4), #arbol-tabla .tabla th:nth-child(4) { width: 2.75rem; }
+@supports selector(:has(*)) {
+  /* Si NINGUNA fila lleva marca de cambio —el caso de todasIgual, que app.js
+     ya detecta y cuenta con un rótulo arriba—, su columna no reserva 2,75 rem
+     de nada: con ellos, el icono arrancaba a 24 px del borde izquierdo y la
+     fecha acababa a 59 px del derecho, y la tabla parecía mal centrada.
+     El relleno se quita con el ancho: en una celda de tabla el width es del
+     contenido, así que sin esto la columna seguía midiendo sus 32 px. */
+  .tabla--arbol:not(:has(.celda-insig > .insig)) th:nth-child(4),
+  #arbol-tabla .tabla:not(:has(.celda-insig > .insig)) th:nth-child(4) {
+    width: 0; padding-inline: 0;
+  }
+}
+
+@supports (content-visibility: auto) {
+  .tabla--arbol tbody tr, #arbol-tabla .tabla tbody tr {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 36px;
+  }
+}
+
+/* Carril de magnitud a la IZQUIERDA de la cifra, dentro de su misma columna.
+   Antes era una raya fina pegada al borde de abajo: sin carril detrás no se
+   sabía contra qué se compara y se leía como un subrayado del número. Con el
+   carril entero visible, la fila se lee como lo que es —un ranking— y de paso
+   le da al ojo por dónde ir del nombre a la cifra.
+   Un solo pseudo con degradado de parada dura hace de carril Y de relleno:
+   dos cajas para esto serían dos capas más por fila, y aquí hay cientos.
+   app.js pasa la proporción en --p (0…1); sin ella el relleno mide el mínimo
+   de 3 px, que es lo que evita que un valor pequeño no exista. */
+.tabla td.num--tam { position: relative; }
+.tabla td.num--tam::before {
+  content: '';
+  position: absolute; left: var(--e4); top: 50%;
+  translate: 0 -50%;
+  width: var(--carril-tam); height: 4px;
+  border-radius: var(--radius-1);
+  background: linear-gradient(to right,
+    var(--texto-3) 0 max(3px, calc(var(--p, 0) * 100%)),
+    var(--linea) 0);
+  pointer-events: none;
+}
+.tabla td.num--tam > * { position: relative; }
+
+/* ---------- panel lateral con la historia de una ruta ---------- */
+
+.panel-historia {
+  position: sticky; top: calc(var(--alto-cabecera) + var(--e3));
+  display: flex; flex-direction: column;
+  max-height: calc(100vh - var(--alto-cabecera) - 2.5rem);
+  background: var(--capa-3);
+  border: var(--rule-width) solid var(--linea-2);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (transition-behavior: allow-discrete) {
+    .panel-historia {
+      opacity: 1; translate: 0 0;
+      transition: opacity var(--v-3) var(--sal), translate var(--v-3) var(--sal);
+    }
+    @starting-style {
+      .panel-historia { opacity: 0; translate: 0 8px; }
+    }
+  }
+}
+/* Centrado y con relleno simétrico. Con flex-start el botón de cerrar (32 px)
+   caía 7 px por debajo del eje óptico del título y de paso estiraba la
+   cabecera, dejando el título pegado al techo y una banda muerta de 23 px
+   entre él y la línea divisoria: es el primer sitio donde cae la vista al
+   abrir el panel. */
+.panel-historia-cab {
+  display: flex; align-items: center; gap: var(--e2);
+  padding: var(--e3) var(--e3) var(--e3) var(--e4);
+  border-bottom: 1px solid var(--linea);
+}
+.panel-historia-cab .ruta {
+  flex: 1; min-width: 0;
+  font-family: var(--mono); font-size: var(--txt-xs);
+  overflow-wrap: anywhere;
+}
+.panel-historia-cuerpo { padding: var(--e1) var(--e4) var(--e3); overflow-y: auto; }
+
+/* UNA sola rejilla para todas las filas. Con flex, la primera («ahora») no
+   llevaba insignia y arrancaba en el borde del panel mientras las demás
+   empezaban 28 px más adentro: dos filas de cuatro líneas de contenido y ya
+   no compartían columna. La columna de la insignia se reserva SIEMPRE, vacía
+   en la fila que no la tiene. */
+.hist-fila {
+  display: grid;
+  grid-template-columns: 19px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--e2); row-gap: 2px;
+  padding: var(--e2) 0;
+  border-bottom: 1px solid var(--linea);
+  font-size: var(--txt-s);
+}
+.hist-fila:last-child { border-bottom: 0; }
+.hist-fila > .insig { grid-column: 1; grid-row: 1; }
+.hist-fila > .cuando { grid-column: 2; grid-row: 1; min-width: 0; }
+.hist-fila .cuando .abs {
+  font-family: var(--mono); font-size: var(--txt-xs); color: var(--texto-3);
+}
+/* Sin margin-left:auto ni overflow-wrap:anywhere: eso partía «apareció ·
+   310,7 / MB» y dejaba el «MB» solo en el renglón de abajo, en un panel de
+   21 rem donde dos columnas se peleaban por 337 px. */
+.hist-fila > .que {
+  grid-column: 3; grid-row: 1;
+  text-align: right;
+  font-family: var(--mono); font-size: var(--txt-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--texto-2);
+}
+/* Dos líneas propias en vez de dos columnas: arriba qué pasó y cuándo (lo
+   que se compara al bajar la lista), abajo la fecha absoluta a todo el ancho.
+   Donde no haya :has() la fila se queda en tres renglones dentro de su
+   columna, que sigue estando alineada: se pierde el aire, no la lectura. */
+@supports selector(:has(*)) {
+  .hist-fila > .cuando:has(> .abs) { display: contents; }
+  .hist-fila > .cuando > :first-child { grid-column: 2; grid-row: 1; min-width: 0; }
+  .hist-fila > .cuando > .abs { grid-column: 2 / -1; grid-row: 2; }
+}
+
+/* ============================================================
+   Comparar (#/srv/<id>/comparar)
+   ============================================================ */
+
+/* Una sola pieza «A → B» en vez de dos desplegables sueltos: la flecha del
+   medio es la que cuenta en qué dirección se lee la diferencia. */
+.comparar-selectores {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: var(--e3); align-items: end;
+  margin-bottom: var(--e4);
+  padding: var(--e4);
+  border: var(--rule-width) solid var(--linea); border-radius: var(--r-g);
+  background: var(--capa-1);
+}
+.comparar-selectores label { display: grid; gap: var(--e1); min-width: 0; }
+.comparar-selectores label > .sec {
+  font-size: var(--txt-xs); font-weight: var(--font-weight-bold);
+  color: var(--texto-3);
+}
+/* el mismo idioma que el selector de fotos del árbol: una foto es dato de
+   máquina y se lee en mono con cifras de ancho fijo, aquí y allí */
+.comparar-selectores select {
+  font-family: var(--mono);
+  font-size: var(--txt-xs);
+  font-variant-numeric: tabular-nums;
+}
+/* La flecha es un CONECTOR, no un botón: iba vestida de ficha redonda con
+   borde y fondo, idéntica a .boton--icono, y pedía un clic que no lleva a
+   ningún sitio —parecía un «intercambiar» roto—. Desnuda pesa lo que tiene
+   que pesar y, sin la caja de 38 px, el margen de abajo la deja centrada con
+   los desplegables en vez de 8,5 px por encima de ellos, que era la única
+   pieza descuadrada de una composición que se vende como un solo bloque. */
+.comparar-selectores > .ico {
+  align-self: end;
+  /* medio control menos medio icono: así el glifo cae en el eje del campo
+     que tiene al lado, no colgado del borde inferior de la fila */
+  margin-bottom: calc((var(--control-height) - 18px) / 2);
+  color: var(--texto-3);
+}
+
+/* resumen de diferencias como tira de datos */
+.cmp-resumen {
+  display: flex; align-items: center; gap: var(--e4); flex-wrap: wrap;
+  margin: var(--e2) 0 var(--e3);
+  font-size: var(--txt-xs); color: var(--texto-2);
+}
+
+/* ============================================================
+   Formulario de servidor (#/nuevo, #/srv/<id>/editar)
+   ============================================================ */
+
+/* La vista solo pone el ritmo de la página; los campos, las tarjetas de
+   cifrado y los chips son piezas de componentes.css. */
+.vista-form { max-width: 40rem; }
+
+/* El formulario y los ajustes son las dos únicas pantallas sin contenido a la
+   derecha, y colgaban a la izquierda dejando la mitad de la ventana vacía: el
+   max-width estaba en el HIJO y el margin auto en el padre .vista (1200 px),
+   así que la columna nunca centraba. Y no vale con centrar solo el hijo: el
+   título y las migas son hermanos suyos y se quedarían fuera de la columna.
+   Se estrecha la vista entera, que es lo que hace que las tres piezas
+   compartan retícula. Donde no haya :has() la página se queda como estaba:
+   alineada a la izquierda, que es sobrio, no roto. */
+@supports selector(:has(*)) {
+  .vista:has(> .vista-form) { max-width: calc(40rem + var(--pad-lateral) * 2); }
+  .vista:has(> .ajustes) { max-width: calc(36rem + var(--pad-lateral) * 2); }
+}
+.vista-form .form-tarjeta + .form-tarjeta { margin-top: var(--e4); }
+/* las acciones se despegan del último bloque para que «Crear» no parezca
+   parte de la programación */
+.form-acciones {
+  display: flex; align-items: center; gap: var(--e2); flex-wrap: wrap;
+  margin-top: var(--e5);
+}
+#form-error .caja-error { margin: var(--e1) 0 0; }
+
+/* ============================================================
+   Ajustes (#/ajustes)
+   ============================================================ */
+
+.ajustes { max-width: 36rem; }
+.ajuste-fila {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--e4);
+  padding: var(--e2) 0;
+}
+.ajuste-fila + .ajuste-fila { border-top: 1px solid var(--linea); }
+.ajuste-fila .desc { font-size: var(--txt-xs); color: var(--texto-3); max-width: 34ch; }
+
+/* separación entre los dos formularios de la tarjeta de cuenta */
+.ajuste-separa { height: 1px; background: var(--linea); margin: var(--e5) 0 var(--e4); }
+
+/* ---------- espacio en disco ---------- */
+
+/* Carril proporcional al mayor, EN LA FILA y no debajo de ella. Pintado al
+   ras del divisor (2 px de alto a 1 px del borde inferior) no se leía como
+   magnitud sino como «la raya de separación está pintada de azul a trozos»,
+   y sin carril detrás los valores pequeños quedaban en un muñón suelto que
+   parecía suciedad —o directamente en nada—. Como pieza de la fila, entre el
+   nombre y la cifra, la lista se lee como el ranking que es. Mismo carril y
+   mismo degradado que la columna TAMAÑO del árbol: un solo idioma para
+   «cuánto ocupa esto comparado con el resto».
+   app.js pasa la proporción en --p (0…1); la fila de total no lleva. */
+.espacio-fila {
+  display: flex; align-items: center;
+  gap: var(--e3);
+  padding: var(--e2) var(--e2);
+  margin-inline: calc(var(--e2) * -1);
+  font-size: var(--txt-s);
+}
+.espacio-fila::before {
+  content: '';
+  order: 1; flex: none;
+  width: clamp(3rem, 22%, 8rem); height: 4px;
+  border-radius: var(--radius-1);
+  background: linear-gradient(to right,
+    var(--texto-3) 0 max(3px, calc(var(--p, 0) * 100%)),
+    var(--linea) 0);
+  pointer-events: none;
+}
+.espacio-fila + .espacio-fila { border-top: 1px solid var(--linea); }
+/* el margen automático es lo que manda carril y cifra al borde derecho */
+.espacio-fila .nom {
+  min-width: 0; margin-inline-end: auto;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* ancho mínimo y alineada a la derecha: sin él, la cifra de cada fila mide lo
+   que mide y el carril de al lado arranca en una x distinta en cada una */
+.espacio-fila .val {
+  order: 2; flex: none;
+  min-width: 5.5rem; text-align: right;
+  font-size: var(--txt-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--texto-2);
+}
+/* el total no compara con nadie: no lleva carril */
+.espacio-fila--total::before { display: none; }
+.espacio-fila--total { margin-top: var(--e1); padding-top: var(--e3); font-weight: var(--font-weight-bold); }
+/* el total se despega con una línea más marcada que las de las filas */
+.espacio-fila + .espacio-fila--total { border-top-color: var(--linea-2); }
+.espacio-fila--total .val { color: var(--texto); font-weight: 500; }
+
+/* ============================================================
+   Acceso (#/login) y primer arranque (#/setup)
+   ============================================================ */
+
+/* Estas dos pantallas son la cara del producto: la cabecera ya lleva el
+   título y aquí no se repite marca ni halo. La tarjeta se queda a la
+   izquierda, dentro del margen de página, con space-6 arriba. */
+.acceso {
+  display: flex; flex-direction: column; align-items: flex-start;
+  padding-top: var(--space-6);
+}
+.acceso-tarjeta {
+  width: 100%; max-width: 23rem;
+  padding: var(--space-6);
+  background: var(--capa-1);
+  border: var(--rule-width) solid var(--linea);
+  border-radius: var(--r-g);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .acceso-tarjeta { animation: v-entra-acceso var(--v-4) var(--sal) both; }
+}
+@keyframes v-entra-acceso {
+  from { opacity: 0; transform: translateY(10px) scale(.985); }
+}
+.acceso-tarjeta h1 { font-size: var(--txt-xl); margin-bottom: var(--e1); }
+.acceso-tarjeta .intro {
+  margin-bottom: var(--e5);
+  font-size: var(--txt-s); color: var(--texto-2);
+  text-wrap: pretty;
+}
+.acceso-tarjeta .boton { width: 100%; margin-top: var(--e2); }
+.acceso-error {
+  margin-top: var(--e3);
+  font-size: var(--txt-s); color: var(--rojo-fuerte);
+  text-align: center; text-wrap: pretty;
+}
+.acceso-pie {
+  margin-top: var(--e5);
+  max-width: 23rem;
+  font-size: var(--txt-xs); color: var(--texto-3);
+  text-align: left; text-wrap: pretty;
+}
+
+/* ============================================================
+   Responsive
+   ============================================================ */
+
+/* La cabecera del escaneo no cabe en cuatro zonas mucho antes de llegar al
+   móvil: a 820 px el bloque del medio se comía la fecha y la duración se
+   descolgaba a un tercer renglón. Aquí pasa a dos filas —cuándo arriba, qué y
+   cuánto abajo— sin soltar la canaleta de la flechita, que es la que mantiene
+   la columna del raíl. El del medio sigue arrancando en la misma x en todas
+   las filas porque su columna es la misma 1fr. */
+@media (max-width: 1000px) {
+  /* la flechita se queda en la PRIMERA fila, no repartida entre las dos: es
+     del título, y centrada entre ambas se leía como una marca suelta */
+  .bloque-cab {
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'flecha centro centro'
+      '.      medio  der';
+  }
+  /* el nombre del archivo manda: la columna del tamaño se queda con lo justo
+     para su cifra y un carril corto */
+  .tabla--arbol th:nth-child(2), #arbol-tabla .tabla th:nth-child(2) { width: 12rem; }
+}
+
+@media (max-width: 860px) {
+  .arbol-marco--con-panel { grid-template-columns: minmax(0, 1fr); }
+  /* el panel de historia pasa a ser una hoja de abajo */
+  .panel-historia {
+    position: fixed; inset: auto 0 0 0; top: auto; z-index: 40;
+    max-height: 72vh;
+    box-shadow: var(--sombra-panel);   /* solo aquí flota sobre la página */
+    border-radius: var(--radius-2) var(--radius-2) 0 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .comparar-selectores { grid-template-columns: minmax(0, 1fr); }
+  /* la flecha vertical entre los dos: gira y se centra */
+  .comparar-selectores > .ico { justify-self: center; margin: 0; rotate: 90deg; }
+
+  /* apilada, la cabecera del escaneo pone cada zona en su renglón: en 375 px
+     no caben dos, y era ahí donde «-centro» se estrangulaba a 0 px de ancho y
+     la fecha se imprimía encima de las cifras */
+  .bloque-cab {
+    grid-template-columns: 14px minmax(0, 1fr);
+    grid-template-areas:
+      'flecha centro'
+      '.      medio'
+      '.      der';
+  }
+  .bloque-cab-der { justify-content: flex-start; }
+
+  /* la banda compacta de las filas de cambio sobra en vertical: aquí no hay
+     cañón que acotar, solo ancho que repartir */
+  .fila-cambio { grid-template-columns: 18px minmax(0, 1fr) auto auto; }
+
+  /* la botonera cae a su propia línea, pero los botones de icono no se
+     estiran: dejarían de leerse como secundarios */
+  .srv-cab-linea1 .srv-acciones { margin-left: 0; padding-inline-start: 0; width: 100%; }
+  .srv-acciones .boton { flex: 1 1 auto; justify-content: center; }
+  .srv-acciones .boton--icono { flex: 0 0 auto; }
+  .srv-acciones-hueco { margin-left: auto; background: none; width: 0; }
+
+  /* la tira de datos se parte en dos columnas; los separadores verticales
+     sobran ahí, y el selector lleva el «+» de componentes.css para poder
+     ganarle */
+  .tira-datos { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e3); }
+  .tira-dato, .tira-dato + .tira-dato { padding: 0; border-left: 0; }
+  .tira-dato--ancho { grid-column: 1 / -1; }
+
+  .vacio { margin-top: 8vh; }
+}
+
+@media (max-width: 560px) {
+  /* la fecha del árbol se va: en una pantalla estrecha el nombre manda, y
+     la fecha sigue estando en el panel de historia */
+  .tabla--arbol th:nth-child(3), .tabla--arbol td:nth-child(3),
+  #arbol-tabla .tabla th:nth-child(3), #arbol-tabla .tabla td:nth-child(3) { display: none; }
+  /* Y la columna del tamaño se aprieta a lo que de verdad mide su valor: con
+     8,5 rem reservados para cifras de 70 px, veintitantas de treinta filas
+     partían el nombre en dos renglones y la tabla alternaba dos alturas de
+     fila sin criterio. Aquí recupera ~52 px el nombre, que es lo único que se
+     busca en esta vista. El carril de magnitud desaparece solo: su ancho sale
+     negativo con una columna tan corta. */
+  .tabla--arbol th:nth-child(2), #arbol-tabla .tabla th:nth-child(2) { width: 5.25rem; }
+  /* la fecha de un cambio tampoco cabe junto al tamaño */
+  .fila-cambio .fecha { display: none; }
+}
+
+/* ---------- piezas que pide app.js y no tenían estilo ---------- */
+
+/* recuento de la carpeta, a la derecha de la barra de filtros del árbol */
+.filtros-cuenta {
+  margin-left: auto; white-space: nowrap;
+  color: var(--texto-2); font-size: var(--txt-xs);
+}
+.filtros-cuenta b {
+  font-family: var(--mono); font-weight: 500; color: var(--texto);
+  font-variant-numeric: tabular-nums;
+}
+
+/* los chips de contadores del selector de fotos no deben encogerse cuando la
+   píldora crece: son la parte que hay que leer */
+.fotos .cnts { flex: none; }
+
+/* Cuando NINGUNA fila de la carpeta lleva insignia (típico de la primera foto,
+   donde todo es nuevo), la columna de marcas sobra: se colapsa para que el
+   nombre y las cifras recuperen ese ancho. */
+.tabla--arbol-sin-marcas th:last-child,
+.tabla--arbol-sin-marcas td:last-child { width: 0; padding-inline: 0; }
+
+/* la miga de la raíz vigilada es la ruta del servidor, no un tramo navegable
+   más: se distingue del resto sin gritar */
+.migas .miga-raiz { color: var(--texto-2); }
+
+/* pie de ajustes: versión a la izquierda, cerrar sesión a la derecha */
+.ajuste-fila--pie { padding-inline: var(--e2); }
+
+/* El trío ‹ desplegable › es UNA pieza y no puede partirse: sus segmentos se
+   solapan con margen negativo para compartir borde, así que al envolver la
+   flecha derecha se salía de la columna. En móvil el desplegable encoge en
+   lugar de empujar. */
+.fotos-mando {
+  display: flex; flex-wrap: nowrap; align-items: center;
+  min-width: 0; max-width: 100%;
+}
+.fotos-mando select { flex: 1 1 auto; min-width: 0; }
+.fotos-mando .boton--icono { flex: 0 0 auto; }
+
+
+/* ============================================================
+   Avisos: ajustes y editor de reglas
+   ============================================================ */
+
+.avisos-tarjeta [hidden],
+.avisos-form [hidden] { display: none !important; }
+
+.avisos-tarjeta .av { max-width: none; }
+.avisos-tarjeta .av h2 { font-size: var(--txt-xs); }
+
+/* El interruptor de la librería, con la forma del de la casa (.interruptor):
+   en esta página conviven los dos, uno en cada tarjeta. */
+.avisos-tarjeta .av__switch {
+  width: var(--switch-width); height: var(--switch-height);
+  border: 0; border-radius: var(--radius-1);
+  background: var(--linea-2);
+}
+.avisos-tarjeta .av__switch::before {
+  left: calc((var(--switch-height) - var(--space-3)) / 2);
+  width: var(--space-3); height: var(--space-3);
+  border-radius: var(--radius-1);
+  background: var(--color-background);
+}
+.avisos-tarjeta .av__switch:checked { background: var(--color-accent); }
+.avisos-tarjeta .av__switch:checked::before {
+  background: var(--color-on-accent);
+  transform: translate(var(--space-4), -50%);
+}
+
+.av-url-form { margin-top: var(--e4); }
+.avisos-url-fila {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--e2);
+}
+.avisos-url-fila input {
+  flex: 1 1 var(--space-8); min-width: 0;
+}
+.avisos-url-fila .boton { flex: none; }
+
+.avisos-sin-via {
+  margin: var(--e2) 0 0;
+  color: var(--ambar-fuerte);
+  font-size: var(--txt-s);
+  font-weight: var(--font-weight-medium);
+}
+
+.avisos-regla-lista { margin-top: var(--e3); }
+.aviso-regla {
+  display: flex; align-items: flex-start; gap: var(--e3);
+  padding: var(--e3) 0;
+  border-bottom: var(--rule-width) solid var(--av-line);
+}
+.aviso-regla:last-child { border-bottom: 0; }
+.aviso-regla .interruptor { flex: none; }
+.aviso-regla-cuerpo {
+  flex: 1; min-width: 0;
+  display: grid; gap: var(--space-1);
+}
+.aviso-regla-nombre {
+  font-weight: var(--font-weight-bold);
+  overflow-wrap: anywhere;
+}
+.aviso-regla-resumen { overflow-wrap: anywhere; }
+
+.avisos-srv-lista {
+  display: grid; gap: var(--e2);
+  margin-top: var(--e3);
+}
+
+#av-servidores-lista .aviso-regla-cuerpo { flex: 1 1 auto; }
+#av-servidores-lista select {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+
+#avs-campos-cambios,
+#avs-campos-averia { margin-top: var(--e3); }
+#avs-campos-cambios > .campo:last-child { margin-top: var(--e3); }
+#avs-form .campo > .sec { margin-bottom: var(--e2); }
+
+@media (max-width: 560px) {
+  #av-servidores-lista .ajuste-fila { flex-wrap: wrap; align-items: stretch; }
+  #av-servidores-lista .aviso-regla-cuerpo { flex: 1 1 100%; }
+  #av-servidores-lista select { flex: 1 1 100%; width: 100%; }
+}
+
+.avisos-chips .chip-dia {
+  width: auto;
+  min-width: var(--control-height);
+  height: var(--control-height);
+  padding-inline: var(--space-3);
+  font-family: inherit;   /* son palabras, no las iniciales de los días */
+}
+
+.avisos-form details summary {
+  cursor: pointer;
+  color: var(--texto-2);
+  font-weight: var(--font-weight-medium);
+}
+.avisos-form details[open] summary { margin-bottom: var(--e3); }
+
+.aviso-ensayo { display: grid; gap: var(--e2); }
+.aviso-ensayo-texto { margin: 0; }
+.aviso-ensayo-muchos {
+  margin: 0;
+  color: var(--ambar-fuerte);
+  font-size: var(--txt-s);
+}
+.aviso-ensayo-error { margin: 0; color: var(--av-soft); font-size: var(--txt-s); }
+.aviso-ensayo-ejemplo {
+  display: grid; gap: var(--space-1);
+  padding: var(--e3);
+  border: var(--rule-width) solid var(--linea);
+  border-radius: var(--r-m);
+  background: var(--capa-2);
+  overflow-wrap: anywhere;
+}
+.aviso-ensayo-cuerpo {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: var(--txt-s);
+}
+.aviso-ensayo-cuando { font-size: var(--txt-xs); color: var(--texto-3); }
+
+.aviso-borrar { margin-inline-start: auto; --b-texto: var(--rojo-fuerte); }
+.aviso-borrar:hover:not(:disabled),
+.aviso-borrar:focus-visible {
+  --b-fondo: var(--rojo-suave);
+  --b-borde: var(--rojo-linea);
+  --b-texto: var(--rojo-fuerte);
+}
+
+.filtros > .boton { flex: none; }
+.filtros .boton[hidden] { display: none; }
+
+/* El botón de la campana es más alto que los demás iconos: sin tope de alto
+   estiraría la cabecera y los subiría. */
+#campana-notificaciones {
+  display: flex; align-items: center;
+  height: var(--control-height);
+}

@@ -1,0 +1,14 @@
+# Todo el texto se normaliza a LF dentro del repositorio.
+* text=auto eol=lf
+
+# Y estos, pase lo que pase: install.sh y el script de arranque acaban
+# ejecutándose en un Linux (o en el NAS). Con finales CRLF el shell se traga el
+# retorno de carro como parte del mandato y falla con errores desconcertantes
+# —«$'\r': command not found», o el script «no existe» aunque esté delante—.
+*.sh text eol=lf
+*.service text eol=lf
+
+# Binarios: que Git no los toque.
+*.woff2 binary
+*.png binary
+*.ico binary

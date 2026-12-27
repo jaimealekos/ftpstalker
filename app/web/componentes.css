@@ -1,0 +1,933 @@
+/* ftpstalker — piezas reutilizables: botones, punto de estado, contadores,
+   insignias, LA CHISPA, filtros, campos, avisos, modal y esqueletos.
+   Nada de aquí sabe en qué vista se usa: las vistas colocan, los componentes
+   se pintan.
+
+   Los colores, formas y medidas salen de los alias de base.css y de las
+   variables del manual; aquí no hay valores de color literales.
+
+   Los @keyframes de este fichero van con prefijo «c-» a propósito: así no
+   chocan con los de base.css ni con los de vistas.css, que se cargan en el
+   mismo documento y donde el último con el mismo nombre gana. */
+
+/* ============================================================
+   1. BOTONES
+   ============================================================ */
+
+/* Un solo esqueleto con tres perillas (--b-fondo, --b-borde, --b-texto);
+   cada variante solo cambia esas tres y hereda todo lo demás. */
+.boton {
+  --b-fondo: transparent;
+  --b-borde: var(--linea-2);
+  --b-texto: var(--texto);
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: var(--space-2);
+  /* alto único de control en toda la casa: botón, segmentado y buscador miden
+     lo mismo, que es lo que hace que dos controles pegados no se delaten */
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
+  border: var(--rule-width) solid var(--b-borde);
+  border-radius: var(--radius-1);
+  background: var(--b-fondo);
+  color: var(--b-texto);
+  font-weight: var(--font-weight-medium);
+  font-size: var(--txt-m);
+  line-height: var(--lh-m);
+  text-decoration: none; white-space: nowrap;
+  cursor: pointer; user-select: none;
+  transition:
+    background var(--v-2) var(--ent),
+    border-color var(--v-2) var(--ent),
+    color var(--v-2) var(--ent),
+    opacity var(--v-2) var(--ent),
+    transform var(--v-1) var(--ent);
+}
+/* todo hover lleva :not(:disabled): un botón apagado no debe reaccionar al
+   ratón por mucho que la variante de color diga lo contrario */
+@media (hover: hover) {
+  .boton:hover:not(:disabled) { --b-fondo: var(--capa-2); }
+}
+.boton:active:not(:disabled) { transform: scale(.97); }
+
+/* Deshabilitado y cargando: sin respuesta al gesto, pero legibles. */
+.boton:disabled,
+.boton[aria-disabled="true"] { opacity: var(--apagado); cursor: not-allowed; transform: none; }
+.boton--cargando, .boton[data-cargando] { cursor: progress; pointer-events: none; opacity: .8; }
+
+.boton--primario {
+  --b-fondo: var(--color-accent);
+  --b-borde: transparent;
+  --b-texto: var(--color-on-accent);
+  font-weight: var(--font-weight-bold);
+}
+@media (hover: hover) {
+  .boton--primario:hover:not(:disabled) {
+    --b-fondo: var(--color-accent-hover);
+    --b-borde: transparent;
+  }
+}
+
+/* La acción que borra o no tiene vuelta atrás es un secundario con texto en
+   el tono de error y borde del mismo color; el lleno elige un texto con
+   contraste suficiente en los dos modos. */
+.boton--peligro { --b-texto: var(--rojo-fuerte); --b-borde: var(--rojo); }
+@media (hover: hover) {
+  .boton--peligro:hover:not(:disabled) { --b-fondo: var(--rojo-suave); --b-borde: var(--rojo); }
+}
+.boton--peligro-lleno {
+  --b-fondo: var(--rojo);
+  --b-borde: var(--rojo);
+  --b-texto: var(--color-background);
+  font-weight: var(--font-weight-bold);
+}
+@media (hover: hover) {
+  .boton--peligro-lleno:hover:not(:disabled) {
+    --b-fondo: color-mix(in srgb, var(--rojo) 88%, var(--color-on-accent));
+    --b-borde: transparent;
+  }
+}
+@supports not (background: color-mix(in srgb, red 50%, blue)) {
+  .boton--peligro-lleno:hover:not(:disabled) { --b-fondo: var(--rojo); opacity: .9; }
+}
+
+.boton--fantasma { --b-borde: transparent; --b-texto: var(--texto-2); }
+@media (hover: hover) {
+  .boton--fantasma:hover:not(:disabled) { --b-texto: var(--texto); --b-fondo: var(--color-hover); }
+}
+
+/* botón de solo icono: cuadrado, sin borde hasta que lo tocas */
+.boton--icono {
+  --b-borde: transparent; --b-texto: var(--texto-2);
+  min-height: 2rem; width: 2rem; padding: 0;
+  border-radius: var(--radius-1);
+}
+@media (hover: hover) {
+  .boton--icono:hover:not(:disabled) { --b-texto: var(--texto); }
+}
+/* el borrar de la ficha: gris hasta que pasas por encima, entonces rojo */
+.boton--icono.boton--peligro { --b-texto: var(--texto-2); }
+@media (hover: hover) {
+  .boton--icono.boton--peligro:hover:not(:disabled) { --b-texto: var(--rojo-fuerte); --b-fondo: var(--rojo-suave); }
+}
+/* El de icono no tiene rótulo que lo salve, así que su estado apagado se dice
+   con COLOR y no solo con opacidad: --texto-3 queda legible en los dos temas
+   y el .8 de opacidad basta para que se vea que está fuera de juego. */
+.boton--icono:disabled,
+.boton--icono[aria-disabled="true"] { opacity: .8; --b-texto: var(--texto-3); }
+
+.boton--mini {
+  min-height: var(--control-height-small);
+  padding: 0 var(--space-3);
+  font-size: var(--txt-s);
+}
+.boton--bloque { width: 100%; }
+
+/* girito de espera dentro de un botón */
+.girito {
+  width: 13px; height: 13px; flex: none;
+  border: 1.5px solid currentColor; border-top-color: transparent;
+  border-radius: var(--radius-round);
+  animation: c-girar var(--duration-spin) linear infinite;
+}
+@keyframes c-girar { to { transform: rotate(360deg); } }
+
+/* barra de progreso indeterminada, finísima: cabecera de tarjeta o de bloque.
+   Con display:block porque se usa también sobre un <span> suelto. */
+.barra-indef {
+  display: block;
+  position: relative; overflow: hidden;
+  height: 2px; border-radius: var(--radius-1);
+  background: var(--azul-suave);
+}
+.barra-indef::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: -40%;
+  width: 38%; border-radius: inherit; background: var(--azul);
+  animation: c-indef var(--duration-spin) cubic-bezier(.65, 0, .35, 1) infinite;
+}
+@keyframes c-indef { to { left: 100%; } }
+
+/* ============================================================
+   2. PUNTO DE ESTADO
+   ============================================================ */
+
+.punto {
+  position: relative; display: inline-block; flex: none;
+  width: 8px; height: 8px; border-radius: var(--radius-round);
+  background: var(--texto-3);
+}
+.punto--ok { background: var(--verde); }
+.punto--error { background: var(--rojo); }
+/* en pausa: hueco, para que se note «apagado» sin recurrir al color */
+.punto--pausa { background: transparent; border: 1.5px solid var(--texto-3); }
+.punto--cola { background: transparent; border: 1.5px solid var(--azul); }
+.punto--escaneando { background: var(--azul); }
+.punto--escaneando::after {
+  content: ''; position: absolute; inset: 0; border-radius: var(--radius-round);
+  border: 1.5px solid var(--azul);
+  animation: c-eco var(--duration-spin) cubic-bezier(.2, .6, .4, 1) infinite;
+}
+@keyframes c-eco {
+  0%   { transform: scale(1); opacity: .9; }
+  70%, 100% { transform: scale(3.1); opacity: 0; }
+}
+
+/* ============================================================
+   3. CONTADORES, INSIGNIAS Y ETIQUETAS
+   ============================================================ */
+
+/* +N −B ~M como pastillas del color de su tipo. Llena = hubo cambios de ese
+   tipo; hueca y gris = cero. Esa diferencia se lee antes que la cifra.
+   El min-width con cifras tabulares las mantiene en columna: así no bailan
+   de una tarjeta a otra. */
+.cnts { display: inline-flex; align-items: center; gap: var(--space-1); }
+.cnt {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 2.7rem;
+  padding: 0 var(--space-2);
+  border: var(--rule-width) solid var(--linea-2);
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--texto-2);
+  font-family: var(--mono); font-size: var(--txt-s); font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cnt--n { background: var(--verde-suave); border-color: var(--verde-linea); color: var(--verde-fuerte); }
+.cnt--b { background: var(--rojo-suave);  border-color: var(--rojo-linea);  color: var(--rojo-fuerte); }
+.cnt--m { background: var(--ambar-suave); border-color: var(--ambar-linea); color: var(--ambar-fuerte); }
+/* la cifra a cero, dicha en voz alta: idéntica a la base, pero explícita
+   para que el marcado pueda decirlo sin depender de la ausencia de clase */
+.cnt--vacio { background: transparent; border-color: var(--linea-2); color: var(--texto-2); }
+/* «aún sin escanear»: eso son palabras, no una cifra. Sin pastilla, sin
+   ancho mínimo y en la tipografía de texto, que un guion no es un dato. */
+.cnt--nota {
+  min-width: 0; padding: 0;
+  border-color: transparent;
+  font-family: var(--sans); font-weight: var(--font-weight-regular);
+}
+
+/* insignia de tipo (N/B/M) en las filas de cambio y del árbol */
+.insig {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 19px; height: 18px;
+  border: var(--rule-width) solid transparent; border-radius: var(--radius-1);
+  font-family: var(--mono); font-size: var(--txt-xs); font-weight: var(--font-weight-bold); line-height: 1;
+}
+.insig--N { color: var(--verde-fuerte); background: var(--verde-suave); border-color: var(--verde-linea); }
+.insig--B { color: var(--rojo-fuerte);   background: var(--rojo-suave);  border-color: var(--rojo-linea); }
+.insig--M { color: var(--ambar-fuerte);  background: var(--ambar-suave); border-color: var(--ambar-linea); }
+
+.delta--mas { color: var(--verde-fuerte); }
+.delta--menos { color: var(--rojo-fuerte); }
+
+/* etiqueta pequeña (motivo manual/recuperado, TLS, foto antigua…) */
+.tag {
+  display: inline-block; padding: 0 var(--space-2);
+  border: var(--rule-width) solid var(--linea); border-radius: var(--radius-1);
+  background: var(--capa-2);
+  font-size: var(--txt-xs); color: var(--texto-2);
+  white-space: nowrap;
+}
+.tag--azul { color: var(--azul-fuerte); border-color: var(--azul-linea); background: var(--azul-suave); }
+.tag--verde { color: var(--verde-fuerte); border-color: var(--verde-linea); background: var(--verde-suave); }
+/* Ámbar y rojo cierran el juego: los cuatro acentos de la casa disponibles
+   como etiqueta. El ámbar es el que hace falta para decir «sin cifrar» en la
+   ranura de TLS de la tarjeta —una ausencia de seguridad se avisa, no se
+   calla— y el rojo para un motivo de fallo. */
+/* dato, no alarma: para lo que conviene decir sin robarle el sitio
+   ni la atención a lo que tiene al lado */
+.tag--tenue { color: var(--texto-3); border-color: var(--linea); background: transparent; }
+.tag--ambar { color: var(--ambar-fuerte); border-color: var(--ambar-linea); background: var(--ambar-suave); }
+.tag--rojo { color: var(--rojo-fuerte); border-color: var(--rojo-linea); background: var(--rojo-suave); }
+/* con icono dentro, el inline-block descuadra el svg */
+.tag--ico { display: inline-flex; align-items: center; gap: var(--space-1); }
+
+/* ============================================================
+   4. LA CHISPA (sparkline divergente)
+   ------------------------------------------------------------
+   Contrato con app.js: viewBox de 300×34 con BASE en 17 y barras de hasta 15
+   unidades, dibujado con preserveAspectRatio="none". La caja de esta hoja
+   mide EXACTAMENTE 34 px de alto, así que una unidad del viewBox vale un
+   píxel y ninguna altura de barra cae en medio píxel; lo único que se estira
+   es el eje horizontal, que solo redondea un pelo más las esquinas. Si
+   alguien cambia H en app.js, este height cambia con él o la serie vuelve a
+   salir borrosa.
+
+   Los colores NO viajan en atributos fill: los pone esta hoja para que el
+   tema claro salga solo.
+
+   REPARTO DE TINTA (lo más importante de la pieza): la regla del eje no dice
+   nada —solo marca el cero— y los nudos SÍ son dato («hubo escaneo y no se
+   movió nada»). Por eso el eje va con el hilo más flojo de la casa y el nudo
+   con el gris de texto secundario.
+   ============================================================ */
+
+.chispa { display: block; width: 100%; min-width: 0; }
+.chispa-svg {
+  display: block; width: 100%; height: 34px;
+  overflow: visible;
+}
+
+/* el eje: el mismo hilo que el borde de la tarjeta, porque es lo que es */
+.chispa-base { fill: var(--linea); }
+.chispa-n { fill: var(--verde); }
+.chispa-b { fill: var(--rojo); }
+.chispa-m { fill: var(--ambar); }
+/* escaneo con éxito y sin un solo cambio: un nudo que SOBRESALE de la regla */
+.chispa-quieta { fill: var(--texto-2); }
+/* El nudo lo dibuja app.js con 2,2 unidades de lado, que a la altura nueva se
+   queda casi a ras del eje. Las propiedades geométricas de SVG2 (x/y/width/
+   height/rx) son propiedades CSS de verdad donde el navegador las entiende:
+   lo subimos a 3 sin tocar el marcado. Donde no existan mandan los atributos
+   del <rect> y el nudo se queda como estaba. */
+@supports (y: 0px) {
+  .chispa-quieta { y: 15.5px; height: 3px; rx: 1.5px; }
+}
+/* Muesca de recorte: la barra tocó el techo del percentil y sigue más allá.
+   Solo pone la opacidad; el color se lo da la clase de tipo que la acompaña
+   (class="chispa-n chispa-corte"), para que la muesca sea del color de su barra. */
+.chispa-corte { opacity: .55; }
+
+/* zona de captura del ratón: toda la columna, para que no haya que acertarle
+   a una barra de 8 unidades */
+.chispa-zona { fill: transparent; transition: fill var(--v-2) var(--ent); }
+.chispa-barra { transition: opacity var(--v-2) var(--ent); }
+@media (hover: hover) {
+  .chispa-barra:hover .chispa-zona { fill: var(--linea); }
+}
+
+/* resaltar la barra bajo el cursor atenuando las hermanas. Sin :has() no pasa
+   nada: se sigue viendo la ranura resaltada y el <title> del navegador. */
+@supports selector(:has(*)) {
+  .chispa-svg:has(.chispa-barra:hover) .chispa-barra:not(:hover) { opacity: .3; }
+}
+
+/* una sola foto todavía: un texto vale más que una chispa ridícula.
+   El alto va clavado al de .chispa-svg: si no, la fila de pulso da un salto
+   entre una tarjeta con serie y otra con nota, y se ve en la rejilla. */
+.chispa--nota {
+  display: flex; align-items: center; gap: var(--space-2);
+  height: 34px;
+  font-size: var(--txt-xs); color: var(--texto-2);
+}
+
+/* ============================================================
+   5. TIRA DE DATOS (cabecera de ficha, resumen de comparar)
+   ============================================================ */
+
+.tira-datos {
+  display: flex; flex-wrap: wrap;
+  row-gap: var(--space-3);
+}
+/* el separador es el propio borde del dato siguiente: así no hay una regla
+   suelta que se descoloque cuando la tira se parte en dos líneas */
+.tira-dato {
+  display: flex; flex-direction: column; gap: var(--space-1);
+  min-width: 0;
+  padding-inline: var(--space-4);
+}
+.tira-dato:first-child { padding-inline-start: 0; }
+.tira-dato + .tira-dato { border-left: var(--rule-width) solid var(--linea); }
+/* el dato largo (una ruta) se queda con el hueco sobrante y recorta él */
+.tira-dato--ancho { flex: 1 1 10rem; }
+.tira-dato .et {
+  font-size: var(--txt-xs); font-weight: var(--font-weight-medium);
+  color: var(--texto-2);
+}
+.tira-dato .val {
+  font-family: var(--mono); font-size: var(--txt-s); color: var(--texto);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* ============================================================
+   6. FILTROS, SEGMENTOS Y BUSCADOR
+   ============================================================ */
+
+/* El min-height hace verdadero a --alto-filtros, que es de donde cuelga el
+   `top` de las cabeceras de grupo pegajosas de vistas.css: si la barra mide
+   más de lo que dice el número, esas cabeceras se meten debajo de ella y
+   desaparecen. */
+.filtros {
+  position: sticky; top: var(--alto-cabecera);
+  z-index: 20;
+  display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap;
+  min-height: var(--alto-filtros);
+  padding: var(--space-2) 0;
+  background: var(--color-background);
+}
+
+/* SEGMENTADO Y BUSCADOR SON HERMANOS: van pegados en la misma barra, así que
+   comparten alto, radio y relleno: control-height, radius-1 y el fondo de
+   campo (--entrada) con borde de control (--linea-2). */
+.segmentos {
+  display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+  min-height: var(--control-height);
+  border: var(--rule-width) solid var(--linea-2);
+  border-radius: var(--radius-1);
+  background: var(--entrada);
+}
+.segmentos button {
+  border: var(--rule-width) solid transparent;
+  background: transparent; color: var(--texto-2);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-1);
+  font: inherit; font-size: var(--txt-s); font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition: background var(--v-2) var(--ent), color var(--v-2) var(--ent), border-color var(--v-2) var(--ent);
+}
+/* en el móvil más estrecho los cuatro rótulos no caben con el relleno normal */
+@media (max-width: 479px) {
+  .segmentos button { padding-inline: var(--space-2); }
+}
+@media (hover: hover) {
+  .segmentos button:hover { color: var(--texto); }
+}
+/* Un segmentado se resuelve invirtiendo figura y fondo: el carril hundido y
+   la píldora elegida levantada sobre él. */
+.segmentos button[aria-pressed="true"] {
+  background: var(--capa-2);
+  color: var(--texto);
+  border-color: var(--linea-media);
+}
+.segmentos button[aria-pressed="true"].seg--n { color: var(--verde-fuerte); }
+.segmentos button[aria-pressed="true"].seg--b { color: var(--rojo-fuerte); }
+.segmentos button[aria-pressed="true"].seg--m { color: var(--ambar-fuerte); }
+
+.buscador { position: relative; flex: 1; min-width: 180px; max-width: 340px; }
+.buscador .ico {
+  position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%);
+  color: var(--texto-3); pointer-events: none;
+}
+/* Hueco para la lupa y EL MISMO alto y radio que los segmentos de al lado.
+   El alto se fija con min-height: así el número es verdad aunque cambie el
+   cuerpo de la tipografía.
+   Va con [type] para ganar a la regla general de inputs, que es posterior. */
+.buscador input[type="text"] {
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-6);
+  border-radius: var(--radius-1);
+}
+
+/* ============================================================
+   7. FORMULARIOS Y CAMPOS
+   ============================================================ */
+
+.form { max-width: 620px; }
+.form-tarjeta {
+  background: var(--capa-1);
+  border: var(--rule-width) solid var(--linea);
+  border-radius: var(--r-g);
+  padding: var(--space-5);
+  margin-bottom: var(--space-4);
+}
+.form-tarjeta h2 {
+  font-size: var(--txt-xs); font-weight: var(--font-weight-bold);
+  color: var(--texto-3);
+  margin-bottom: var(--space-4);
+}
+
+.campo { margin-bottom: var(--space-3); }
+/* La etiqueta suelta de un campo. Va con :not([class]) a propósito: el
+   interruptor, la casilla y la tarjeta-radio TAMBIÉN son <label> y traen su
+   propio display; con «.campo label» a secas esta regla les ganaba por
+   especificidad, los volvía display:block y sus hijos de ancho fijo se
+   quedaban en 0 px. */
+.campo label:not([class]) {
+  display: block;
+  font-size: var(--txt-s); font-weight: var(--font-weight-medium);
+  margin-bottom: var(--space-1);
+}
+/* la ayuda es texto que hay que leer, no decoración: gris secundario */
+.ayuda { font-size: var(--txt-s); color: var(--texto-2); text-wrap: pretty; }
+.campo .ayuda { margin-top: var(--space-1); }
+.form-tarjeta > .ayuda { margin-top: var(--space-3); }
+.campo-fila { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.campo-fila--3a1 { grid-template-columns: 2.2fr 1fr; }
+
+input[type="text"], input[type="url"], input[type="password"], input[type="number"],
+input[type="date"], input[type="time"], select, textarea {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  background: var(--entrada);
+  border: var(--rule-width) solid var(--linea-2);
+  border-radius: var(--radius-1);
+  color: var(--texto);
+  font: inherit; font-size: var(--txt-m);
+  accent-color: var(--azul);
+  caret-color: var(--azul);
+  transition:
+    border-color var(--v-2) var(--ent),
+    background var(--v-2) var(--ent),
+    outline-color var(--v-2) var(--ent);
+}
+@media (hover: hover) {
+  input[type="text"]:hover:not(:disabled), input[type="url"]:hover:not(:disabled), input[type="password"]:hover:not(:disabled),
+  input[type="number"]:hover:not(:disabled), input[type="date"]:hover:not(:disabled),
+  input[type="time"]:hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) {
+    border-color: var(--texto-2);
+  }
+}
+
+/* Foco de campo: el filete pasa a color-focus y se suma el contorno común del
+   manual. La lista de tipos va escrita entera y no con :is(): si el
+   navegador no entendiera el selector tiraría la regla, y con ella el foco
+   del campo. Y NO puede ser «input:focus» a secas: eso apagaría también el
+   anillo de casillas y radios, que usan el outline de base.css. */
+input[type="text"]:focus, input[type="url"]:focus, input[type="password"]:focus, input[type="number"]:focus,
+input[type="date"]:focus, input[type="time"]:focus, select:focus, textarea:focus {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+  border-color: var(--color-focus);
+}
+input::placeholder, textarea::placeholder { color: var(--texto-3); }
+input.mono, .form input[data-mono], input[data-mono] { font-family: var(--mono); font-size: var(--txt-s); }
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input:disabled, select:disabled { opacity: var(--apagado); cursor: not-allowed; }
+
+/* error de campo: borde rojo arriba y el motivo debajo, nunca solo el color */
+input.invalido, input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--rojo); }
+input.invalido:focus, input[aria-invalid="true"]:focus, select[aria-invalid="true"]:focus {
+  border-color: var(--rojo);
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+.campo .error-campo {
+  display: flex; align-items: center; gap: var(--space-1);
+  margin-top: var(--space-1);
+  font-size: var(--txt-s); color: var(--rojo-fuerte);
+}
+
+/* casillas y radios nativos a juego con el tema */
+input[type="checkbox"], input[type="radio"] { accent-color: var(--azul); }
+
+/* --- grupo de cifrado: cuatro tarjetas-radio --- */
+
+.radio-tarjetas { display: grid; gap: var(--space-2); }
+/* Todo el estado «elegida» cuelga de estas tres perillas. Existen para poder
+   cambiarle el color a UNA opción sin repetir cinco reglas: ver más abajo la
+   de «sin cifrado», que se marca en ámbar y no en azul. */
+.radio-tarjeta {
+  --rt-acento: var(--azul);
+  --rt-suave: var(--azul-suave);
+  position: relative;
+  display: flex; gap: var(--space-3); align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+  border: var(--rule-width) solid var(--linea-2);
+  border-radius: var(--r-g);
+  cursor: pointer;
+  transition:
+    border-color var(--v-2) var(--ent),
+    background var(--v-2) var(--ent);
+}
+@media (hover: hover) {
+  .radio-tarjeta:hover { background: var(--capa-2); border-color: var(--texto-2); }
+}
+.radio-tarjeta input { position: absolute; opacity: 0; pointer-events: none; }
+.radio-tarjeta .circulo {
+  flex: none;
+  display: flex; align-items: center; justify-content: center;
+  width: var(--check-size); height: var(--check-size); margin-top: 2px;
+  border-radius: var(--radius-round);
+  border: 1.5px solid var(--texto-3);
+  background: transparent;
+  transition:
+    border-color var(--v-2) var(--ent),
+    background var(--v-2) var(--ent);
+}
+/* Un PUNTO relleno, no una marca de verificación: el check es la gramática de
+   la casilla y aquí se elige UNA de cuatro. Anillo y punto del acento sobre
+   el fondo suave mantienen contraste en los dos temas. */
+.radio-tarjeta .circulo::after {
+  content: '';
+  width: 8px; height: 8px;
+  border-radius: var(--radius-round);
+  background: var(--rt-acento);
+  transform: scale(.3);
+  opacity: 0;
+  transition: opacity var(--v-2) var(--sal), transform var(--v-3) var(--sal);
+}
+.radio-tarjeta[data-marcada="1"] {
+  border-color: var(--rt-acento);
+  background: var(--rt-suave);
+}
+.radio-tarjeta[data-marcada="1"] .circulo { border-color: var(--rt-acento); background: transparent; }
+.radio-tarjeta[data-marcada="1"] .circulo::after { opacity: 1; transform: scale(1); }
+
+/* «Sin cifrado» es la opción MENOS segura y viene marcada por defecto. Con el
+   azul afirmativo de la casa parecía la recomendada, mientras una línea más
+   abajo el texto avisa de que el usuario y la contraseña viajan en claro.
+   Aquí manda el ámbar, que es el tono de «ojo con esto» del sistema. */
+.radio-tarjeta[data-valor="ninguno"] {
+  --rt-acento: var(--ambar);
+  --rt-suave: var(--ambar-suave);
+}
+.radio-tarjeta .titu { font-weight: var(--font-weight-medium); font-size: var(--txt-m); }
+.radio-tarjeta .expl { font-size: var(--txt-s); color: var(--texto-2); margin-top: var(--space-1); text-wrap: pretty; }
+/* el radio real está oculto: el foco tiene que verse en la tarjeta entera */
+@supports selector(:has(*)) {
+  .radio-tarjeta:has(input:focus-visible) {
+    outline: var(--focus-width) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+}
+@supports not selector(:has(*)) {
+  .radio-tarjeta input:focus-visible + .circulo {
+    outline: var(--focus-width) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+  }
+}
+
+/* --- interruptor --- */
+
+.interruptor {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  cursor: pointer; user-select: none;
+  font-size: var(--txt-m);
+}
+.interruptor input { position: absolute; opacity: 0; pointer-events: none; }
+.interruptor .pista {
+  flex: none; position: relative;
+  width: var(--switch-width); height: var(--switch-height);
+  border-radius: var(--radius-1);
+  background: var(--linea-2);
+  transition: background var(--v-2) var(--ent);
+}
+.interruptor .pista::after {
+  content: ''; position: absolute;
+  top: calc((var(--switch-height) - var(--space-3)) / 2);
+  left: calc((var(--switch-height) - var(--space-3)) / 2);
+  width: var(--space-3); height: var(--space-3);
+  border-radius: var(--radius-1);
+  background: var(--color-background);
+  transition: transform var(--v-2) var(--sal), background var(--v-2) var(--ent);
+}
+.interruptor input:checked + .pista { background: var(--color-accent); }
+.interruptor input:checked + .pista::after {
+  background: var(--color-on-accent);
+  transform: translateX(var(--space-4));
+}
+.interruptor input:focus-visible + .pista {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+
+/* --- casilla con texto --- */
+
+.casilla {
+  display: flex; align-items: flex-start; gap: var(--space-2);
+  cursor: pointer; font-size: var(--txt-m);
+}
+.casilla input { flex: none; width: var(--check-size); height: var(--check-size); margin: 2px 0 0; accent-color: var(--azul); }
+
+/* La casilla nativa era la única pieza del formulario que no hablaba el
+   idioma de la casa. La marca va como imagen de fondo y no como ::after a
+   propósito: sobre un <input> los pseudoelementos no están garantizados (es
+   un elemento reemplazado y hay motores que no los generan), y una casilla
+   marcada que no enseña la marca es un fallo funcional, no estético. El SVG
+   viaja en la propia hoja: ni fichero, ni petición, ni dependencia. */
+@supports (appearance: none) or (-webkit-appearance: none) {
+  .casilla input[type="checkbox"] {
+    -webkit-appearance: none; appearance: none;
+    border: var(--rule-width) solid var(--linea-2);
+    border-radius: var(--radius-1);
+    background: var(--entrada);
+    cursor: pointer;
+    transition:
+      background var(--v-2) var(--ent),
+      border-color var(--v-2) var(--ent);
+  }
+  @media (hover: hover) {
+    .casilla:hover input[type="checkbox"]:not(:disabled) { border-color: var(--texto-2); }
+  }
+  .casilla input[type="checkbox"]:checked {
+    background-color: var(--color-accent);
+    border-color: var(--color-accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.4 8.4l3.1 3.1 6.1-6.2' fill='none' stroke='%230a0c12' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 13px 13px;
+  }
+  @media (hover: hover) {
+    .casilla:hover input[type="checkbox"]:checked:not(:disabled) {
+      background-color: var(--color-accent-hover);
+      border-color: var(--color-accent-hover);
+    }
+  }
+}
+
+/* --- chips de días de la semana --- */
+
+.chips-dias { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.chip-dia {
+  width: 34px; height: 34px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: var(--rule-width) solid var(--linea-2);
+  border-radius: var(--radius-1);
+  background: transparent; color: var(--texto-3);
+  font-family: var(--mono); font-size: var(--txt-s); font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition:
+    background var(--v-2) var(--ent),
+    border-color var(--v-2) var(--ent),
+    color var(--v-2) var(--ent),
+    transform var(--v-1) var(--ent);
+}
+@media (hover: hover) {
+  .chip-dia:hover { border-color: var(--texto-2); color: var(--texto); }
+}
+.chip-dia:active { transform: scale(.94); }
+/* pulsado inequívoco: relleno, no un tinte. Un día apagado se ve de lejos. */
+.chip-dia[aria-pressed="true"] {
+  background: var(--color-accent); border-color: var(--color-accent);
+  color: var(--color-on-accent); font-weight: var(--font-weight-bold);
+}
+@media (hover: hover) {
+  .chip-dia[aria-pressed="true"]:hover {
+    background: var(--color-accent-hover); border-color: var(--color-accent-hover);
+  }
+}
+
+/* --- frase de programación y vista previa --- */
+
+.prog-frase { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font-size: var(--txt-m); }
+.prog-frase input[type="number"] { width: 4.2rem; text-align: center; }
+.prog-frase select,
+.prog-frase input[type="date"],
+.prog-frase input[type="time"] { width: auto; }
+/* rotulo + control como una sola pieza: la frase puede envolver entre pares,
+   nunca dentro de uno (un «a las» sin su hora al lado se lee fatal) */
+.prog-par { display: inline-flex; align-items: center; gap: var(--space-2); }
+.prog-frase .error-campo { flex-basis: 100%; }
+
+/* caja tenue: la vista previa es un dato en bruto, no un aviso */
+.prog-previa {
+  display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap;
+  margin-top: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border: var(--rule-width) solid var(--linea);
+  border-radius: var(--radius-1);
+  background: var(--entrada);
+  font-size: var(--txt-s); color: var(--texto-2);
+}
+.prog-previa .ico { color: var(--texto-3); }
+.prog-previa .mono { color: var(--texto); font-variant-numeric: tabular-nums; }
+
+/* --- resultado de «probar conexión» --- */
+
+.probar-resultado {
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--rule-width) solid var(--linea);
+  border-radius: var(--r-g);
+  font-size: var(--txt-s);
+}
+.probar-resultado--ok { border-color: var(--verde-linea); background: var(--verde-suave); }
+.probar-resultado--mal { border-color: var(--rojo-linea); background: var(--rojo-suave); }
+.probar-resultado .titu { display: flex; align-items: center; gap: var(--space-1); font-weight: var(--font-weight-bold); }
+.probar-resultado--ok .titu { color: var(--verde-fuerte); }
+.probar-resultado--mal .titu { color: var(--rojo-fuerte); }
+.probar-resultado .bienvenida {
+  font-family: var(--mono); font-size: var(--txt-xs); color: var(--texto-2);
+  margin-top: var(--space-1); overflow-wrap: anywhere;
+}
+.probar-resultado .rasgos { display: flex; gap: var(--space-2); margin-top: var(--space-1); flex-wrap: wrap; }
+.probar-resultado .muestra { display: flex; gap: var(--space-2); margin-top: var(--space-1); flex-wrap: wrap; }
+.probar-resultado .muestra span {
+  padding: var(--space-1) var(--space-2); border-radius: var(--radius-1);
+  background: var(--capa-1); border: var(--rule-width) solid var(--linea);
+  font-family: var(--mono); font-size: var(--txt-xs);
+}
+
+.form-acciones { display: flex; gap: var(--space-3); align-items: center; margin-top: var(--space-5); }
+#form-error .caja-error { margin: var(--space-1) 0 0; }
+
+/* ============================================================
+   8. AVISOS (toasts)
+   ============================================================ */
+
+.avisos {
+  position: fixed; bottom: var(--space-5); left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-2);
+  width: min(92vw, var(--notice-width));
+  pointer-events: none;
+}
+.aviso {
+  display: flex; align-items: center; gap: var(--space-2);
+  max-width: 100%;
+  padding: var(--space-3);
+  border: var(--rule-width) solid var(--linea-2);
+  border-radius: var(--radius-2);
+  background: var(--capa-3);
+  box-shadow: var(--shadow-1);
+  font-size: var(--txt-s);
+  animation: c-aviso-entra var(--v-3) var(--sal) both;
+}
+.aviso--error { border-color: var(--rojo-linea); }
+.aviso--error .ico { color: var(--rojo); }
+.aviso--ok .ico { color: var(--verde); }
+.aviso.saliendo {
+  opacity: 0; transform: translateY(6px);
+  transition: opacity var(--v-3) var(--ent), transform var(--v-3) var(--ent);
+}
+@keyframes c-aviso-entra { from { opacity: 0; transform: translateY(12px); } }
+
+/* Donde haya @starting-style, la entrada es una transición de verdad (se
+   puede interrumpir, no reinicia si el aviso se mueve al apilarse). El
+   @supports usa transition-behavior como testigo: ambos llegaron juntos. */
+@supports (transition-behavior: allow-discrete) {
+  .aviso {
+    animation: none;
+    transition: opacity var(--v-3) var(--sal), transform var(--v-3) var(--sal);
+  }
+  @starting-style {
+    .aviso { opacity: 0; transform: translateY(12px); }
+  }
+}
+
+/* ============================================================
+   9. MODAL DE CONFIRMACIÓN
+   ============================================================ */
+
+.velo {
+  position: fixed; inset: 0; z-index: 50;
+  display: flex; align-items: center; justify-content: center;
+  padding: var(--space-5);
+  background: var(--velo);
+  animation: c-aparecer var(--v-2) var(--sal) both;
+}
+@keyframes c-aparecer { from { opacity: 0; } }
+.modal {
+  width: 100%; max-width: var(--dialog-width);
+  padding: var(--space-5);
+  border: var(--rule-width) solid var(--linea-2);
+  border-radius: var(--radius-2);
+  background: var(--capa-1);
+  box-shadow: var(--sombra-panel);
+  animation: c-modal-entra var(--v-3) var(--sal) both;
+}
+@keyframes c-modal-entra { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+.modal h2 { font-size: var(--txt-l); margin-bottom: var(--space-1); text-wrap: balance; }
+.modal p { font-size: var(--txt-m); color: var(--texto-2); text-wrap: pretty; }
+.modal-acciones { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-5); }
+
+@supports (transition-behavior: allow-discrete) {
+  .velo, .modal {
+    animation: none;
+    transition: opacity var(--v-3) var(--sal), transform var(--v-3) var(--sal);
+  }
+  @starting-style {
+    .velo { opacity: 0; }
+    .modal { opacity: 0; transform: translateY(10px) scale(.98); }
+  }
+}
+
+/* ============================================================
+   10. ESQUELETOS DE CARGA
+   ============================================================ */
+
+/* barrido diagonal (115°) en vez de un parpadeo de opacidad: se lee como
+   «está llegando», no como «esto se ha roto». */
+.esq {
+  border-radius: var(--radius-1);
+  background:
+    linear-gradient(115deg,
+      var(--esqueleto-a) 0 38%,
+      var(--esqueleto-b) 50%,
+      var(--esqueleto-a) 62% 100%);
+  background-size: 260% 100%;
+  background-position: 130% 0;
+  animation: c-barrido var(--duration-spin) ease-in-out infinite;
+  color: transparent !important;
+}
+@keyframes c-barrido { to { background-position: -120% 0; } }
+.esq-tarjeta { height: 154px; border-radius: var(--r-g); }
+.esq-linea { height: 14px; margin: .55rem 0; }
+.esq-bloque { height: 58px; border-radius: var(--r-g); margin-bottom: .8rem; }
+/* hueco del selector de fotos mientras carga el árbol */
+.esq-selector { display: inline-block; width: 15rem; max-width: 100%; height: 30px; border-radius: var(--radius-1); }
+
+/* ============================================================
+   11. DEDO Y PANTALLA ESTRECHA
+   ------------------------------------------------------------
+   Dos consultas distintas porque son dos problemas distintos: (pointer:
+   coarse) dice CÓMO se toca —y de ahí sale el área mínima— y (max-width) dice
+   CUÁNTO SITIO hay —y de ahí sale el tamaño dibujado—. Una tableta con ratón
+   no necesita lo primero y un móvil apaisado sí.
+   ============================================================ */
+
+/* El área cómoda para un dedo es de 44 px; el botón de icono medía 32 y los
+   chips de día 34. Se sube la caja a 40 y los cuatro píxeles que faltan los
+   pone un pseudoelemento centrado: así el icono no se hincha del todo y el
+   objetivo llega a 44 sobresaliendo solo 2 px por lado. El pseudo va dentro
+   de un elemento posicionado, o sea que se pinta por encima de sus hermanos,
+   y por eso no debe medir 44 sobre una caja de 32: se comería 6 px del
+   control de al lado. */
+@media (pointer: coarse) {
+  .boton--icono { min-height: 2.5rem; width: 2.5rem; }
+  .chip-dia { width: 40px; height: 40px; }
+  .boton--icono, .chip-dia { position: relative; }
+  .boton--icono::after, .chip-dia::after {
+    content: '';
+    position: absolute; top: 50%; left: 50%;
+    width: 44px; height: 44px;
+    transform: translate(-50%, -50%);
+  }
+  /* Dos botones de icono seguidos son el peor caso del panel: en la ficha son
+     «editar» y «borrar servidor», la única acción irreversible del producto,
+     a ocho píxeles el uno del otro. Con el dedo, ocho píxeles no son una
+     separación. */
+  .boton--icono + .boton--icono { margin-inline-start: var(--space-2); }
+}
+
+/* Red de seguridad para el teléfono que declare puntero fino (los hay): en
+   pantalla estrecha el icono se dibuja grande igual, porque ajustes y cambio
+   de tema solo se alcanzan por esos dos botones de la cabecera y los chips de
+   día son siete objetivos en fila. */
+@media (max-width: 719px) {
+  .boton--icono { min-height: 2.5rem; width: 2.5rem; }
+  .chip-dia { width: 40px; height: 40px; }
+}
+
+/* ============================================================
+   12. MOVIMIENTO REDUCIDO Y ALTO CONTRASTE
+   ============================================================ */
+
+/* base.css acorta todas las duraciones, pero una animación infinita acortada
+   se convierte en un parpadeo a 100 Hz: aquí se apagan del todo y cada pieza
+   se queda en un estado final legible. */
+@media (prefers-reduced-motion: reduce) {
+  .girito { animation: none; border-top-color: currentColor; opacity: .6; }
+  .barra-indef::after { animation: none; left: 0; width: 100%; opacity: .55; }
+  .punto--escaneando::after { animation: none; opacity: .45; transform: scale(2); }
+  .esq { animation: none; background: var(--esqueleto-b); }
+  .aviso, .velo, .modal { animation: none; }
+  /* con la misma especificidad que las reglas de arriba, o no ganarían */
+  .boton:active:not(:disabled), .chip-dia:active { transform: none; }
+}
+
+/* en modo de alto contraste del sistema los rellenos y las sombras
+   desaparecen: el estado tiene que seguir viéndose con el borde */
+@media (forced-colors: active) {
+  .boton { border-color: currentColor; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid Highlight; outline-offset: 1px; }
+  .radio-tarjeta[data-marcada="1"], .chip-dia[aria-pressed="true"], .segmentos button[aria-pressed="true"] {
+    outline: 2px solid Highlight; outline-offset: -2px;
+  }
+  .cnt, .insig, .tag { border-color: currentColor; }
+  /* La casilla dibujada a mano deja de tener sentido aquí: el sistema ignora
+     las imágenes de fondo, así que la marca desaparecería y quedaría una caja
+     vacía marcada. Se devuelve el widget nativo, que el modo de alto
+     contraste sí sabe pintar. */
+  .casilla input[type="checkbox"] {
+    -webkit-appearance: auto; appearance: auto;
+    background-image: none;
+    width: auto; height: auto;
+  }
+  /* el punto del radio se pinta con el color del texto del sistema */
+  .radio-tarjeta[data-marcada="1"] .circulo::after { background: CanvasText; }
+}

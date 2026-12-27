@@ -1,0 +1,657 @@
+/* ftpstalker — cimientos del panel.
+
+   Instrumento de vigilancia con las variables de color y medida que viven en
+   tokens.css; aquí solo se declaran los alias con los nombres en español que
+   usan componentes.css y vistas.css.
+
+   Esta hoja es el sistema; componentes.css y vistas.css solo lo consumen.
+   Lo que hay aquí, por orden:
+
+     1. Fuentes locales (Geist y Geist Mono, un fichero por familia).
+     2. Fichas: tipografía, espacio, forma, movimiento y alias de color.
+     3. Léxico de los estados (el vocabulario de puntos y nodos).
+     4. Reset y base del documento.
+     5. Utilidades de texto.
+     6. Foco, selección, barras de desplazamiento y controles nativos.
+     7. Movimiento compartido (@keyframes, escalonado, reduced-motion).
+     8. Cambio de tema.
+     9. Caja de título estática y pegajosa.
+     10. Disposición general y responsive.
+
+   CÓMO SE USA EL SISTEMA
+   ----------------------
+   · Superficies: las cuatro capas de siempre, ahora como alias del manual.
+       --capa-0  lienzo de la página (color-background)
+       --capa-1  tarjeta, tabla, bloque de la cronología (color-surface)
+       --capa-2  elevado: hover, fila marcada, segmento activo (color-surface-2)
+       --capa-3  superficie (color-surface; ya no es una tercera capa oscura)
+     Los nombres viejos siguen vivos como alias: --fondo, --tarjeta,
+     --tarjeta-2.
+
+   · Acentos: --verde (nuevo) --rojo (borrado) --ambar (modificado)
+     --azul (acción y foco). Cada uno trae tres derivados:
+       --X-suave   fondo tenue
+       --X-linea   borde de ese fondo
+       --X-fuerte  texto e icono finos sobre ese fondo
+     Los alias apuntan a las variables semánticas del manual; el tema claro y
+     el oscuro los resuelven solos.
+
+   · Texto: --texto (primario) --texto-2 (secundario) --texto-3 (terciario).
+     El terciario no se usa sobre color-surface-3 ni sobre color-selected.
+
+   · Atenuar NO es bajar la opacidad de un bloque entero: para eso se baja de
+     escalón (--texto → --texto-2 → --texto-3). La opacidad se reserva para lo
+     que no es texto (una chispa, un icono decorativo) y para --apagado.
+
+   · Líneas: --linea (color-rule), --linea-media (color-rule-strong) y
+     --linea-2 (color-control-border, borde de lo que se pulsa o escribe).
+
+   · Espacio: --e1…--e8 son alias de space-1…space-8 (4 8 12 16 24 32 48 64).
+   · Forma: --r-s y --r-m son radius-1; --r-g es 0 (tarjetas y bloques con
+     esquina recta). Lo que flota usa --radius-2.
+   · Texto: --txt-* son la escala de cinco tamaños del manual, cada uno con su
+     interlineado (--lh-*).
+   · Movimiento: --v-1 y --v-2 usan duration-fast; --v-3 y --v-4 usan
+     duration-normal; --sal es easing-move y --ent easing-state.
+   · Estado apagado: --apagado es opacity-disabled.
+
+   REGLA DE LA CASA: lo moderno va dentro de @supports o degrada solo. En un
+   navegador de hace tres años el panel se ve más sobrio, nunca roto. */
+
+/* ============================================================
+   1. FUENTES LOCALES
+   ============================================================ */
+
+/* Un fichero variable por familia cubre de 400 a 700 y pesa menos que los
+   cuatro estáticos juntos. El navegador que no entienda ejes variables
+   pinta la instancia por defecto: se ve a un solo peso, pero entero. */
+@font-face {
+  font-family: 'Geist';
+  src: url('fonts/geist-latin.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('fonts/geistmono-latin.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ============================================================
+   2. FICHAS Y ALIAS DEL MANUAL
+   ============================================================ */
+
+/* Acento propio de ftpstalker: azul. Se redefine solo lo que permite el
+   manual (color-accent y color-accent-text), en noche y en día, después de
+   tokens.css. Las tres declaraciones tapan a la vez el atributo explícito y
+   la preferencia del sistema sin atributo. */
+:root,
+:root[data-mode="night"] {
+  --color-accent: #73a3fc;
+  --color-accent-text: #73a3fc;
+}
+:root[data-mode="day"] {
+  --color-accent: #3d78de;
+  --color-accent-text: #234c94;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-mode]) {
+    --color-accent: #3d78de;
+    --color-accent-text: #234c94;
+  }
+}
+
+:root {
+  --sans: var(--font-text);
+  --mono: var(--font-code);
+
+  /* Escala de cinco tamaños del manual, con su interlineado. Nada de valores
+     intermedios: cada pieza usa el nivel más cercano. */
+  --txt-2xs: var(--font-size-1);
+  --txt-xs:  var(--font-size-1);
+  --txt-s:   var(--font-size-2);
+  --txt-m:   var(--font-size-2);
+  --txt-l:   var(--font-size-3);
+  --txt-xl:  var(--font-size-4);
+  --txt-2xl: var(--font-size-4);
+  --lh-2xs: var(--line-height-1);
+  --lh-xs:  var(--line-height-1);
+  --lh-s:   var(--line-height-2);
+  --lh-m:   var(--line-height-2);
+  --lh-l:   var(--line-height-3);
+  --lh-xl:  var(--line-height-4);
+  --lh-2xl: var(--line-height-4);
+
+  /* Espaciado, alias de space-1…space-8. */
+  --e1: var(--space-1);
+  --e2: var(--space-2);
+  --e3: var(--space-3);
+  --e4: var(--space-4);
+  --e5: var(--space-5);
+  --e6: var(--space-6);
+  --e7: var(--space-7);
+  --e8: var(--space-8);
+
+  /* Forma: botones, campos y bloques con radius-1; tarjetas y tablas rectas
+     (--r-g en 0px para que calc() siga funcionando). Lo que flota usa
+     radius-2 directamente. */
+  --r-s: var(--radius-1);
+  --r-m: var(--radius-1);
+  --r-g: 0px;
+
+  /* Movimiento del manual, sin duraciones ni curvas sueltas. */
+  --sal: var(--easing-move);
+  --ent: var(--easing-state);
+  --v-1: var(--duration-fast);
+  --v-2: var(--duration-fast);
+  --v-3: var(--duration-normal);
+  --v-4: var(--duration-normal);
+
+  --apagado: var(--opacity-disabled);
+
+  /* Disposición propia de la aplicación. */
+  --pad-lateral: var(--page-margin-small);
+  /* Alto real de la cabecera fija; por debajo de 720 px no es pegajosa y el
+     alto que reserva a lo pegajoso es cero. */
+  --titulo: var(--title-size-s);
+  --alto-cabecera: 0px;
+  /* Alto de la barra de filtros, que se pega justo debajo de la cabecera.
+     La pieza vive en componentes.css y allí lleva este min-height. */
+  --alto-filtros: 54px;
+
+  /* Color: un solo bloque de alias, sin duplicar por tema. Un alias con var()
+     se resuelve en <html>, que es donde está data-mode, así que sigue al tema
+     sin repetirse. */
+  --capa-0: var(--color-background);
+  --capa-1: var(--color-surface);
+  --capa-2: var(--color-surface-2);
+  --capa-3: var(--color-surface);
+
+  --texto: var(--color-text);
+  --texto-2: var(--color-text-secondary);
+  --texto-3: var(--color-text-tertiary);
+
+  --linea: var(--color-rule);
+  --linea-media: var(--color-rule-strong);
+  --linea-2: var(--color-control-border);
+
+  --verde: var(--color-success);
+  --rojo: var(--color-error);
+  --ambar: var(--color-warning);
+  --verde-suave: var(--color-success-soft);
+  --rojo-suave: var(--color-error-soft);
+  --ambar-suave: var(--color-warning-soft);
+  --verde-fuerte: var(--color-success-text);
+  --rojo-fuerte: var(--color-error-text);
+  --ambar-fuerte: var(--color-warning-text);
+  --verde-linea: color-mix(in srgb, var(--color-success) 42%, transparent);
+  --rojo-linea: color-mix(in srgb, var(--color-error) 42%, transparent);
+  --ambar-linea: color-mix(in srgb, var(--color-warning) 42%, transparent);
+
+  --azul: var(--color-accent);
+  --azul-fuerte: var(--color-accent-text);
+  --azul-suave: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  --azul-linea: color-mix(in srgb, var(--color-accent) 42%, transparent);
+  --azul-boton: var(--color-accent);
+
+  --entrada: var(--color-background);
+  --seleccion: var(--color-text-selection);
+  --velo: var(--color-overlay);
+  --esqueleto-a: var(--color-hover);
+  --esqueleto-b: var(--color-selected);
+  --sombra-panel: var(--shadow-2);
+
+  /* Alias de los nombres antiguos. */
+  --fondo: var(--capa-0);
+  --tarjeta: var(--capa-1);
+  --tarjeta-2: var(--capa-2);
+}
+
+@media (min-width: 480px) {
+  :root { --titulo: var(--title-size-m); }
+}
+@media (min-width: 720px) {
+  :root {
+    --titulo: var(--title-size-l);
+    --pad-lateral: var(--page-margin);
+    --alto-cabecera: calc(var(--space-6) + var(--titulo) * var(--title-box-ratio) + var(--rule-width));
+  }
+}
+
+/* ============================================================
+   3. LÉXICO DE LOS ESTADOS
+   ------------------------------------------------------------
+   Cuatro señales y ni una más, porque el panel y la ficha son dos vistas
+   CONTIGUAS: a la ficha se llega pulsando una tarjeta del panel. Si el
+   anillo hueco significa «en pausa» en una y «escaneo fallido» en la otra,
+   hay que releer cada punto en vez de reconocerlo.
+
+     RELLENO VERDE   ocurrió y salió bien
+     RELLENO ROJO    ocurrió y falló
+     ANILLO (hueco)  todavía no ocurre → gris = en pausa · azul = en cola
+     RELLENO AZUL    está ocurriendo AHORA (y late)
+
+   CÓMO SE CONSUME. Las piezas que lo dibujan viven en las otras dos hojas
+   (.punto en componentes.css, .crono-item::before en vistas.css) y no
+   comparten forma ni tamaño, así que lo compartido son dos variables:
+
+     --est-tinta    color del aro, y del relleno cuando lo hay
+     --est-relleno  var(--est-tinta) si va relleno, `transparent` si es aro
+
+   Las custom properties se heredan a los pseudoelementos, así que basta con
+   que la clase esté en el elemento.
+   ============================================================ */
+
+/* Por defecto, gris y hueco: «de esto todavía no se sabe nada». */
+:root { --est-tinta: var(--texto-3); --est-relleno: transparent; }
+
+/* Puente con los nombres que app.js emite hoy, para que las otras dos hojas
+   puedan pasarse a las variables sin que nada parpadee por el camino. */
+.punto--ok,
+.crono-item--primero,
+.crono-item--cambios,
+.crono-item--quieto        { --est-tinta: var(--verde);   --est-relleno: var(--est-tinta); }
+.punto--error,
+.crono-item--error         { --est-tinta: var(--rojo);    --est-relleno: var(--est-tinta); }
+.punto--escaneando,
+.crono-item--corriendo     { --est-tinta: var(--azul);    --est-relleno: var(--est-tinta); }
+.punto--pausa              { --est-tinta: var(--texto-3); --est-relleno: transparent; }
+.punto--cola               { --est-tinta: var(--azul);    --est-relleno: transparent; }
+
+/* Vocabulario neutro: no dice qué pieza es ni en qué vista está, solo en qué
+   estado. Sirve igual para un punto de 8 px, un nodo de 11 y lo que venga. */
+.est--bien   { --est-tinta: var(--verde);   --est-relleno: var(--est-tinta); }
+.est--mal    { --est-tinta: var(--rojo);    --est-relleno: var(--est-tinta); }
+.est--curso  { --est-tinta: var(--azul);    --est-relleno: var(--est-tinta); }
+.est--pausa  { --est-tinta: var(--texto-3); --est-relleno: transparent; }
+.est--cola   { --est-tinta: var(--azul);    --est-relleno: transparent; }
+
+/* ============================================================
+   4. RESET Y BASE DEL DOCUMENTO
+   ============================================================ */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  height: 100%;
+  /* Reserva el canal de la barra de desplazamiento: sin esto, pasar de una
+     vista corta a una larga desplaza la página entera 15 px de lado. */
+  scrollbar-gutter: stable;
+  background: var(--capa-0);
+}
+
+body {
+  margin: 0;
+  min-height: 100%;
+  color: var(--texto);
+  font-family: var(--sans);
+  font-size: var(--txt-m);
+  line-height: var(--lh-m);
+  /* Cifras de la misma anchura en TODA la interfaz: es lo que evita que los
+     contadores bailen de tarjeta a tarjeta y que las tablas tiemblen al
+     refrescarse. */
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, h4 {
+  margin: 0;
+  font-weight: 700;
+  letter-spacing: var(--letter-spacing-4);
+  /* Un título de dos líneas parte por la mitad en vez de dejar una palabra
+     huérfana. Donde no exista, se parte como siempre. */
+  text-wrap: balance;
+}
+h1 { font-size: var(--txt-xl); line-height: var(--lh-xl); }
+h2 { font-size: var(--txt-l);  line-height: var(--lh-l); }
+h3 { font-size: var(--txt-l);  line-height: var(--lh-l); }
+h4 { font-size: var(--txt-m);  line-height: var(--lh-m); }
+
+p {
+  margin: 0 0 var(--space-3);
+  max-width: var(--text-width-max);
+  /* evita la última línea de una sola palabra en los párrafos de ayuda */
+  text-wrap: pretty;
+}
+
+a { color: inherit; text-decoration: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+img, svg, video { max-width: 100%; }
+svg.ico { flex: none; vertical-align: -3px; }
+li::marker { color: var(--texto-3); }
+
+/* Cuadrado óptico de los títulos: recorta el medio interlineado de arriba y
+   de abajo, de forma que el margen que se escribe es el hueco que se ve. */
+@supports (text-box-edge: cap text) {
+  h1, h2, h3 {
+    text-box-trim: trim-both;
+    /* 'text' abajo y no 'alphabetic': con alphabetic la caja acaba en la linea
+       base y se come el hueco de los descendentes, asi que cualquier titulo con
+       overflow:hidden (los nombres de servidor de las tarjetas lo llevan, para
+       recortar con puntos suspensivos) sale con las p y las j cortadas. */
+    text-box-edge: cap text;
+  }
+}
+
+/* ============================================================
+   5. UTILIDADES DE TEXTO
+   ============================================================ */
+
+.mono {
+  font-family: var(--mono);
+  font-size: var(--txt-xs);
+  font-variant-numeric: tabular-nums;
+}
+.sec { color: var(--texto-2); }
+.terc { color: var(--texto-3); }
+.cifra { font-variant-numeric: tabular-nums; }
+
+/* Oculto a la vista pero no al lector de pantalla */
+.solo-lectores {
+  position: absolute; width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  clip-path: inset(50%); overflow: hidden; white-space: nowrap;
+}
+
+.sinjs {
+  max-width: 32rem;
+  margin: var(--e8) auto;
+  padding: 0 var(--pad-lateral);
+  text-align: center;
+  color: var(--texto-2);
+}
+
+/* ============================================================
+   6. FOCO, SELECCIÓN, BARRAS Y CONTROLES NATIVOS
+   ============================================================ */
+
+:root {
+  /* casillas, radios y barras nativas del color de la acción */
+  accent-color: var(--azul);
+  caret-color: var(--azul);
+}
+
+::selection {
+  background: var(--seleccion);
+  /* el color se fija a mano: sobre la selección, el texto mantiene contraste
+     en los dos temas */
+  color: var(--texto);
+}
+
+/* Contorno común del manual: focus-width sólido en color-focus, separado
+   focus-offset del elemento. */
+:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+/* Respaldo para el navegador sin :focus-visible: se ve el foco siempre, que
+   es preferible a no verlo nunca. Donde sí existe, la segunda regla lo
+   apaga para el clic de ratón. */
+:focus {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+:focus:not(:focus-visible) { outline: none; }
+
+/* Barras de desplazamiento finas y a juego, también en los contenedores con
+   desbordamiento propio (tabla del árbol, panel de historia). */
+* { scrollbar-width: thin; scrollbar-color: var(--linea-2) transparent; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: var(--linea-2);
+  border: 3px solid transparent;
+  border-radius: var(--radius-1);
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover { background: var(--texto-3); background-clip: content-box; }
+*::-webkit-scrollbar-corner { background: transparent; }
+
+/* ============================================================
+   7. MOVIMIENTO COMPARTIDO
+   ============================================================ */
+
+/* Fotogramas compartidos. Van con prefijo b- (base) porque componentes.css
+   usa c- y vistas.css usa v-: los @keyframes son globales y el último con un
+   nombre dado gana, así que cada hoja se queda en su espacio. */
+@keyframes b-entra   { from { opacity: 0; transform: translateY(8px); } }
+
+/* Entrada escalonada, para quien la quiera: `.escalonado` en el contenedor.
+   Tope de doce: escalonar cuatrocientas filas es ridículo y se ve lento. */
+@media (prefers-reduced-motion: no-preference) {
+  .escalonado > * { animation: b-entra var(--v-4) var(--sal) both; }
+  .escalonado > :nth-child(1)  { animation-delay: 0ms; }
+  .escalonado > :nth-child(2)  { animation-delay: 26ms; }
+  .escalonado > :nth-child(3)  { animation-delay: 52ms; }
+  .escalonado > :nth-child(4)  { animation-delay: 78ms; }
+  .escalonado > :nth-child(5)  { animation-delay: 104ms; }
+  .escalonado > :nth-child(6)  { animation-delay: 130ms; }
+  .escalonado > :nth-child(7)  { animation-delay: 156ms; }
+  .escalonado > :nth-child(8)  { animation-delay: 182ms; }
+  .escalonado > :nth-child(9)  { animation-delay: 208ms; }
+  .escalonado > :nth-child(10) { animation-delay: 234ms; }
+  .escalonado > :nth-child(11) { animation-delay: 260ms; }
+  .escalonado > :nth-child(12) { animation-delay: 286ms; }
+  .escalonado > :nth-child(n+13) { animation-delay: 286ms; }
+  /* donde exista sibling-index() la escalera sobra */
+  @supports (animation-delay: calc(sibling-index() * 1ms)) {
+    .escalonado > * { animation-delay: calc(min(sibling-index(), 12) * 26ms); }
+  }
+}
+
+/* Lo que aparece y desaparece entra con transición en vez de dar un salto.
+   `allow-discrete` es el testigo de @starting-style: los dos llegaron a la
+   vez, así que probar uno vale por los dos. */
+@supports (transition-behavior: allow-discrete) {
+  .aparece {
+    transition:
+      opacity var(--v-3) var(--sal),
+      transform var(--v-3) var(--sal),
+      display var(--v-3) allow-discrete,
+      overlay var(--v-3) allow-discrete;
+  }
+  @starting-style {
+    .aparece { opacity: 0; transform: translateY(8px); }
+  }
+}
+
+/* ---------- prefers-reduced-motion ----------
+   Sin movimiento, pero con la interfaz ENTERA: nada puede quedarse a medio
+   camino ni invisible.
+
+   Las tres decisiones que importan:
+   · Los retardos se anulan: una entrada escalonada con `both` dejaría la
+     última tarjeta en blanco casi 300 ms.
+   · El número de repeticiones baja a UNA. Acortar la duración de una
+     animación infinita no la para: la convierte en un estroboscopio de
+     mil parpadeos por segundo, que es justo lo que este ajuste evita.
+   · Sin `fill`, al terminar esa única pasada el elemento vuelve a su estilo
+     normal, así que cada pieza se queda en el estado legible que su propia
+     hoja le haya escrito. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ============================================================
+   8. CAMBIO DE TEMA
+   ------------------------------------------------------------
+   El cambio de tema es ATÓMICO E INSTANTÁNEO: todas las superficies pasan
+   al otro tema en el mismo fotograma. No hay fundido, y es una decisión, no
+   un descuido. Un fundido que pasa por un estado ilegible es peor que un corte
+   limpio, y este se ve entero cada vez porque el botón de tema está en la
+   esquina y se usa a diario.
+
+   Cómo se consigue. Dos piezas:
+
+     1. El cuerpo no declara transición de color ni de fondo.
+     2. Mientras dura el cambio, NADA transiciona. Como esta hoja se carga
+        la primera, hace falta !important para ganar a las otras dos. Es el
+        único de la hoja fuera del bloque de prefers-reduced-motion, y está
+        justificado por lo mismo que aquel: es una anulación deliberada de
+        todo lo que venga después, no un parche para ganar una pelea de
+        especificidad.
+
+   Lo que app.js tiene que hacer, en ponerTema(): poner el atributo
+   `data-tema-cambiando` en <html> ANTES de cambiar `data-mode`, y quitarlo
+   dos fotogramas después (dos, no uno: el primero es el que aplica los
+   estilos nuevos).
+
+       const raiz = document.documentElement;
+       raiz.dataset.temaCambiando = '';
+       raiz.dataset.mode = t === 'claro' ? 'day' : 'night';
+       requestAnimationFrame(() => requestAnimationFrame(() => {
+         delete raiz.dataset.temaCambiando;
+       }));
+
+   Si app.js no lo pone, no se rompe nada: se queda como está el panel hoy
+   menos el fundido del cuerpo.
+   ============================================================ */
+
+[data-tema-cambiando] *,
+[data-tema-cambiando] *::before,
+[data-tema-cambiando] *::after {
+  transition: none !important;
+}
+
+/* ============================================================
+   9. CAJA DE TÍTULO
+   ============================================================ */
+
+/* El nombre es un SVG de trazos exportado (viewBox 0 -714 4963 896, 1 em =
+   1000 unidades): no se carga Helvetica. El ancho sale del tamaño del título
+   y el alto de la caja de la proporción del manual, para que el filete no se
+   mueva al cambiar de tamaño. Se coloca por arriba: el SVG puede tener letras
+   que bajan y su altura visible no debe mover la caja. */
+.marca {
+  display: block;
+  flex: none;
+  color: var(--color-text);
+  height: calc(var(--titulo) * var(--title-box-ratio));
+  line-height: 0;
+}
+/* Solo el SVG de fuera: el logo es otro <svg> anidado con sus propias medidas. */
+.marca > svg {
+  display: block;
+  width: calc(var(--titulo) * 4.963);
+  height: auto;
+  max-width: none;
+  overflow: visible;
+}
+
+.cabecera {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--pad-lateral) var(--rule-width);
+  background: var(--color-background);
+}
+/* Filete de margen a margen (no de borde a borde de la ventana), siempre
+   visible y sin animación por scroll. */
+.cabecera::after {
+  content: '';
+  position: absolute;
+  left: var(--pad-lateral);
+  right: var(--pad-lateral);
+  bottom: 0;
+  height: var(--rule-width);
+  background: var(--color-rule-strong);
+}
+
+/* Las acciones se apoyan en la línea base del nombre, a 0,31 em sobre el
+   filete. Se posicionan respecto a la cabecera para no estirar la caja de
+   título cuando los botones son más altos que el nombre en móvil. */
+.cabecera-acciones {
+  position: absolute;
+  right: var(--pad-lateral);
+  bottom: calc(var(--rule-width) + var(--titulo) * 0.31);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+/* Lo que se apoya en la línea base y en el margen es el dibujo del icono, no
+   su botón: el margen negativo descuenta el aire que lo rodea (32 px de botón
+   para 20 de icono; 40 px en pantalla táctil). */
+.cabecera-acciones .boton--icono { margin: -6px; }
+@media (pointer: coarse) {
+  .cabecera-acciones .boton--icono { margin: -10px; }
+  .cabecera-acciones { gap: var(--space-5); }
+}
+
+/* Desde 720 px el título va a su tamaño grande, la cabecera se pega arriba y
+   --alto-cabecera vale su alto real. Por debajo de 720 px no es pegajosa y el aire de
+   arriba se reduce. */
+@media (min-width: 720px) {
+  .cabecera {
+    position: sticky;
+    top: 0;
+    padding-top: var(--space-6);
+  }
+}
+
+/* ============================================================
+   10. DISPOSICIÓN GENERAL
+   ============================================================ */
+
+.vista {
+  max-width: var(--content-width-max);
+  margin: 0;
+  /* el hueco de abajo es generoso a propósito: el final de una cronología
+     larga no debe quedar pegado al borde de la ventana */
+  padding: var(--space-5) var(--pad-lateral) var(--space-8);
+}
+
+.vista-cab {
+  display: flex;
+  align-items: center;
+  gap: var(--e3);
+  flex-wrap: wrap;
+  margin-bottom: var(--e5);
+}
+.vista-cab h1 { font-size: var(--txt-xl); line-height: var(--lh-xl); }
+.vista-cab .hueco { flex: 1; }
+/* cabecera que solo lleva la miga de vuelta: pega con el título de debajo */
+.vista-cab--miga { margin-bottom: var(--e2); }
+
+.miga {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e1);
+  padding: var(--e1) var(--e2);
+  margin-left: calc(var(--e2) * -1);
+  border-radius: var(--radius-1);
+  color: var(--texto-2);
+  font-size: var(--txt-s);
+  transition: color var(--v-2) var(--ent), background var(--v-2) var(--ent);
+}
+.miga:hover { color: var(--texto); background: var(--capa-2); }
+
+/* ---------- responsive ----------
+
+   Aquí solo va lo general; lo propio de cada vista (rejilla, panel lateral,
+   tira de datos, columnas de la tabla) lo resuelve vistas.css, que se carga
+   después y manda sobre esta hoja. */
+
+@media (max-width: 719px) {
+  .vista {
+    /* en el móvil la vista empieza antes: la cabecera ya separa de arriba */
+    padding-top: var(--space-4);
+    padding-bottom: var(--space-7);
+  }
+  .vista-cab { margin-bottom: var(--space-4); gap: var(--space-2); }
+  /* los párrafos de ayuda ocupan el ancho disponible, no una medida fija */
+  p { max-width: none; }
+}

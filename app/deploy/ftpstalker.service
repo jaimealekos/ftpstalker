@@ -1,0 +1,25 @@
+# Unidad systemd genérica para ftpstalker en un Linux normal (para Synology,
+# usa deploy/ftpstalker.sh). Edita User= y las rutas según dónde lo tengas.
+#
+# Instalación:
+#     sudo cp deploy/ftpstalker.service /etc/systemd/system/ftpstalker.service
+#     sudo systemctl daemon-reload
+#     sudo systemctl enable --now ftpstalker
+
+[Unit]
+Description=ftpstalker — vigilante de servidores FTP
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=usuario
+WorkingDirectory=/home/usuario/.local/share/ftpstalker
+# Para verlo desde otras máquinas, cambia 127.0.0.1 por la IP de este equipo,
+# pero crea antes la cuenta: hasta entonces, la crea el primero que entre.
+ExecStart=/usr/bin/python3 ftpstalker.py 127.0.0.1 9104
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

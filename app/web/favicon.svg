@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img" aria-label="ftpstalker">
+  <title>ftpstalker</title>
+  <!--
+    Dos fotos del servidor superpuestas, la de antes y la de ahora; el cruce,
+    calado, es la comparación. Es el mismo dibujo que el de la cabecera.
+
+    Las coordenadas son enteras sobre una rejilla de 16: en la pestaña cada
+    borde cae en un píxel exacto y no sale borroso.
+
+    Sin recuadro de fondo: vive sobre la barra del navegador, que ya es clara
+    u oscura. El gris de partida supera 3:1 sobre blanco y sobre el fondo de
+    noche, por si el navegador ignora prefers-color-scheme en los iconos.
+
+    Un solo color y sin opacidades: <link rel="mask-icon"> de Safari aplana el
+    SVG, y así la misma silueta sirve para los dos usos.
+  -->
+  <style>
+    path { fill: #6f7887; }
+    @media (prefers-color-scheme: light) { path { fill: #12151d; } }
+    @media (prefers-color-scheme: dark) { path { fill: #f2f0e9; } }
+  </style>
+  <path d="M1 1H10V5H5V10H1ZM11 6H15V15H6V11H11Z"/>
+</svg>
