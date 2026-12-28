@@ -22,6 +22,10 @@
 - prog se guarda como TEXT JSON y se devuelve ya parseado (dict). La clave
   FTP jamas sale por listar_servidores()/servidor(): solo por
   servidor_con_clave(), que es para el escaner y para probar conexion.
+- Las claves FTP se guardan cifradas (app.cifrado) con el id de la fila como
+  contexto. Sin cifrador se abre y se lee lo demas, pero no se guarda ni se
+  descifra una clave. Al abrir con cifrador se migran las claves viejas en
+  claro y se limpian las paginas libres del SQLite.
 """
 
 import json
@@ -30,6 +34,8 @@ import sqlite3
 import threading
 import time
 import zlib
+
+from .cifrado import ErrorCifrado, MENSAJE_SIN_LLAVE, esta_cifrado
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS servidores (
@@ -256,9 +262,10 @@ def _como_like(q):
 class Store(object):
     """BD de ftpstalker. Abre/crea el fichero y migra el esquema (idempotente)."""
 
-    def __init__(self, datadir):
+    def __init__(self, datadir, cifrador=None):
         os.makedirs(datadir, mode=0o700, exist_ok=True)
         self.ruta = os.path.join(datadir, "ftpstalker.db")
+        self._cifrador = cifrador
         self._lock = threading.Lock()
         self._con = sqlite3.connect(self.ruta, timeout=60,
                                     check_same_thread=False)
@@ -266,6 +273,9 @@ class Store(object):
         self._con.execute("PRAGMA journal_mode=WAL")
         self._con.execute("PRAGMA busy_timeout=60000")
         self._con.execute("PRAGMA foreign_keys=ON")
+        # Que todo borrado o sobrescritura de una clave vieja la ponga a cero
+        # en la pagina, no solo la quite del arbol.
+        self._con.execute("PRAGMA secure_delete=ON")
         with self._con:
             self._con.executescript(ESQUEMA)
             # Si el proceso murio a mitad de escaneo, la fila quedo en
@@ -275,9 +285,15 @@ class Store(object):
                 "error='interrumpido: el programa se paró a mitad de escaneo' "
                 "WHERE estado='corriendo'", (int(time.time()),))
         self._permisos_privados()
+        try:
+            self._migrar_claves()
+        except BaseException:
+            self._con.close()
+            raise
+        self._permisos_privados()
 
     def _permisos_privados(self):
-        """chmod 600 a la BD y sus anexos WAL: guarda claves FTP en claro.
+        """chmod 600 a la BD y sus anexos WAL: aun cifrados son secretos.
 
         SQLite crea el -wal y el -shm con los permisos del fichero de BD,
         asi que basta con hacerlo una vez tras crear/abrir. En Windows el
@@ -293,6 +309,82 @@ class Store(object):
         """Cierra la conexion (parada limpia y tests)."""
         with self._lock:
             self._con.close()
+
+    # ----------------------------------------------------------- cifrado
+    def _limpieza_claves_pendiente(self):
+        """True hasta que la limpieza se haya hecho una vez entera.
+
+        Tambien en una BD sin claves vigentes: las de servidores ya borrados
+        por una version anterior siguen en las paginas libres.
+        """
+        fila = self._con.execute(
+            "SELECT valor FROM ajustes WHERE clave='limpieza_claves'"
+        ).fetchone()
+        return fila is None or fila["valor"] != "hecha"
+
+    def _migrar_claves(self):
+        """Cifra las claves viejas en claro y limpia las paginas del SQLite.
+
+        La marca ajustes.limpieza_claves se escribe en la misma transaccion
+        que los UPDATE: si el proceso muere antes del VACUUM, la proxima
+        apertura ve la marca y repite la limpieza. Un corte nunca deja el
+        texto viejo por las paginas libres ni a medias la migracion.
+        """
+        if self._cifrador is not None:
+            filas = self._con.execute(
+                "SELECT id, clave FROM servidores WHERE clave != ''"
+            ).fetchall()
+            a_cifrar = [(f["id"], f["clave"]) for f in filas
+                        if not esta_cifrado(f["clave"])]
+            if a_cifrar:
+                with self._con:
+                    self._con.execute(
+                        "INSERT OR REPLACE INTO ajustes (clave, valor)"
+                        " VALUES ('limpieza_claves', 'pendiente')")
+                    for sid, clave in a_cifrar:
+                        contexto = "servidores.clave:%d" % sid
+                        cifrada = self._cifrador.cifrar(clave, contexto)
+                        # Se comprueba antes de confirmar la transaccion: una
+                        # llave que no sirve no deja la BD a medias.
+                        if self._cifrador.descifrar(cifrada, contexto) != clave:
+                            raise ErrorCifrado(
+                                "No se pudo comprobar una contraseña cifrada "
+                                "al migrar.")
+                        self._con.execute(
+                            "UPDATE servidores SET clave=? WHERE id=?",
+                            (cifrada, sid))
+            if self._limpieza_claves_pendiente():
+                self._limpiar_claves()
+
+    def _limpiar_claves(self):
+        """Reconstruye la BD y vacia el WAL para que no quede texto viejo."""
+        try:
+            self._con.execute("VACUUM")
+            ocupado = self._con.execute(
+                "PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+        except sqlite3.OperationalError as e:
+            # Disco lleno o BD ocupada: las claves ya estan cifradas y el
+            # programa puede trabajar; la marca hace que se repita al abrir.
+            print("store: limpieza de contraseñas antiguas pendiente (%s); "
+                  "se repite en el próximo arranque" % e, flush=True)
+            return
+        if ocupado:
+            print("store: limpieza de contraseñas antiguas pendiente (base "
+                  "de datos ocupada); se repite en el próximo arranque",
+                  flush=True)
+            return
+        with self._con:
+            self._con.execute(
+                "INSERT OR REPLACE INTO ajustes (clave, valor)"
+                " VALUES ('limpieza_claves', 'hecha')")
+
+    def _clave_cifrada(self, sid, clave):
+        if not clave:
+            return ""
+        if self._cifrador is None:
+            raise ErrorCifrado(
+                "No se puede guardar la contraseña: falta la llave de cifrado.")
+        return self._cifrador.cifrar(clave, "servidores.clave:%d" % sid)
 
     # ------------------------------------------------------------ servidores
     def _fila_servidor(self, fila, con_clave=False):
@@ -331,11 +423,23 @@ class Store(object):
         return self._fila_servidor(fila) if fila else None
 
     def servidor_con_clave(self, id):
-        """Fila con la clave FTP en claro: solo para el escaner y probar()."""
+        """Fila con la clave FTP descifrada: solo para el escaner y probar()."""
         with self._lock:
             fila = self._con.execute(
                 "SELECT * FROM servidores WHERE id=?", (id,)).fetchone()
-        return self._fila_servidor(fila, con_clave=True) if fila else None
+        if fila is None:
+            return None
+        datos = self._fila_servidor(fila, con_clave=True)
+        clave = datos.get("clave") or ""
+        if clave and esta_cifrado(clave):
+            if self._cifrador is None:
+                raise ErrorCifrado(MENSAJE_SIN_LLAVE)
+            try:
+                datos["clave"] = self._cifrador.descifrar(
+                    clave, "servidores.clave:%d" % datos["id"])
+            except ErrorCifrado:
+                raise ErrorCifrado(MENSAJE_SIN_LLAVE)
+        return datos
 
     def _ultimo_id(self, tabla, clave):
         """Mayor id usado en `tabla`, segun la tabla y el ajuste que lo guarda.
@@ -384,6 +488,7 @@ class Store(object):
              for k in CAMPOS_SERVIDOR if k in campos}
         with self._lock, self._con:
             sid = self._siguiente_id("servidores", "ultimo_id_servidores")
+            clave = self._clave_cifrada(sid, c.get("clave") or "")
             self._con.execute(
                 "INSERT INTO servidores (id, nombre, host, puerto, cifrado,"
                 " verificar_tls, anonimo, usuario, clave, ruta, activo, prog,"
@@ -391,7 +496,7 @@ class Store(object):
                 (sid, c.get("nombre") or "", c.get("host") or "", c.get("puerto"),
                  c.get("cifrado") or "ninguno", c.get("verificar_tls", 0),
                  c.get("anonimo", 1), c.get("usuario") or "",
-                 c.get("clave") or "", c.get("ruta") or "/",
+                 clave, c.get("ruta") or "/",
                  c.get("activo", 1), c.get("prog") or "{}",
                  int(time.time())))
             return sid
@@ -409,8 +514,14 @@ class Store(object):
                 continue
             if campo == "clave" and not campos[campo]:
                 continue  # '' o None = no tocar la guardada
+            if campo == "clave":
+                # Siempre se cifra lo que llega, aunque empiece por PREFIJO:
+                # el prefijo solo lo mira la migracion, no el guardado.
+                valor = self._clave_cifrada(id, campos[campo])
+            else:
+                valor = self._normalizar_campo(campo, campos[campo])
             sets.append("%s=?" % campo)
-            valores.append(self._normalizar_campo(campo, campos[campo]))
+            valores.append(valor)
         if not sets:
             return
         valores.append(id)

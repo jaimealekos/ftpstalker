@@ -534,20 +534,29 @@ li::marker { color: var(--texto-3); }
    mueva al cambiar de tamaño. Se coloca por arriba: el SVG puede tener letras
    que bajan y su altura visible no debe mover la caja. */
 .marca {
-  display: block;
+  display: flex;
   flex: none;
   color: var(--color-text);
   height: calc(var(--titulo) * var(--title-box-ratio));
   line-height: 0;
 }
-/* Solo el SVG de fuera: el logo es otro <svg> anidado con sus propias medidas. */
-.marca > svg {
-  display: block;
-  width: calc(var(--titulo) * 4.963);
-  height: auto;
-  max-width: none;
-  overflow: visible;
+/* El dibujo abre «Acerca de» y el nombre lleva al panel: dos controles, con el
+   mismo hueco entre ellos que en el SVG exportado (764 + 4199 = 4963). */
+.marca-icono {
+  position: relative;
+  flex: none; align-self: flex-start;
+  padding: 0; border: 0; background: none;
+  color: inherit; line-height: 0; cursor: pointer;
 }
+/* Zona de pulsación hasta el borde de la página: en móvil el dibujo mide 24 px. */
+.marca-icono::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--space-3) * -1) 0 calc(var(--space-1) * -1) calc(var(--pad-lateral) * -1);
+}
+.marca-icono > svg, .marca-letrero > svg { display: block; height: auto; max-width: none; overflow: visible; }
+.marca-icono > svg { width: calc(var(--titulo) * .764); }
+.marca-letrero > svg { width: calc(var(--titulo) * 4.199); }
 
 .cabecera {
   position: relative;

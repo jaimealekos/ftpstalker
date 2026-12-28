@@ -19,6 +19,7 @@ const AIRE = 1;          // blanco que separa una foto de la otra
 const CENTRO = 8;        // centro del dibujo: ahí coinciden
 const PUNTO = 1.05;      // fichero aún sin revisar
 const HALLAZGO = 2.5;    // fichero que ha cambiado
+const HALLAZGO_QUIETO = 1.7;  // el mismo, calado en el dibujo grande en reposo
 
 /* Los cambiados están en la columna derecha o la fila de abajo a propósito:
    es la parte de la foto de ahora que se ve en reposo, y al volver los tapa sin
@@ -85,24 +86,57 @@ export function fotograma(t) {
   return trazo;
 }
 
-/** Anima `trazo` (el <path> del dibujo) cada vez que el ratón entra en `zona`.
+/** Los ficheros que asoman en los brazos de cada foto cuando el dibujo está
+    quieto y es grande (en pequeño serían ruido). Se pintan encima, del color
+    del fondo. Los dos cambiados de la foto de ahora, mayores. */
+export function ficherosEnReposo() {
+  const antes = CENTRO - LADO / 2 - SEPARACION / 2;
+  let trazo = '';
+  for (let fila = 0; fila < 3; fila++) {
+    for (let col = 0; col < 3; col++) {
+      const x = antes + 1.5 + col * 3, y = antes + 1.5 + fila * 3;
+      if (col === 0 || fila === 0) trazo += cuadrado(x, y, PUNTO);
+      if (col === 2 || fila === 2 || CAMBIADOS.has(col + ',' + fila)) {
+        const lado = CAMBIADOS.has(col + ',' + fila) ? HALLAZGO_QUIETO : PUNTO;
+        trazo += cuadrado(x + SEPARACION, y + SEPARACION, lado);
+      }
+    }
+  }
+  return trazo;
+}
+
+const devuelto = (e) => document.querySelector('dialog') !== null ||
+  (e.relatedTarget !== null && e.relatedTarget.closest('dialog') !== null);
+
+/** Anima `trazo` (el <path> del dibujo) cada vez que el ratón entra en `zona` o
+    se llega a ella con el teclado. Devuelve la función que lanza una pasada.
     La pasada siempre termina, aunque el ratón salga: cortarla a medias dejaría
-    el logo dando un salto. */
+    el logo dando un salto. Mientras dura, `zona` lleva `data-animando`. */
 export function animarLogo(zona, trazo) {
   const quieto = window.matchMedia('(prefers-reduced-motion: reduce)');
   let enMarcha = false;
-  zona.addEventListener('pointerenter', (e) => {
-    // en táctil no hay «pasar por encima»: el toque ya es la navegación
-    if (enMarcha || e.pointerType === 'touch' || quieto.matches) return;
+  const lanzar = () => {
+    if (enMarcha || quieto.matches) return;
     enMarcha = true;
+    zona.setAttribute('data-animando', '');
     let inicio = null;
     const paso = (ahora) => {
       if (inicio === null) inicio = ahora;
       const t = ahora - inicio;
       trazo.setAttribute('d', fotograma(t));
-      if (t < DURACION) requestAnimationFrame(paso);
-      else enMarcha = false;
+      if (t < DURACION) { requestAnimationFrame(paso); return; }
+      enMarcha = false;
+      zona.removeAttribute('data-animando');
     };
     requestAnimationFrame(paso);
+  };
+  zona.addEventListener('pointerenter', (e) => {
+    // en táctil no hay «pasar por encima»: el toque ya es la navegación
+    if (e.pointerType !== 'touch') lanzar();
   });
+  zona.addEventListener('focusin', (e) => {
+    // el foco que devuelve un diálogo al cerrarse no es una llegada
+    if (!devuelto(e) && e.target.matches(':focus-visible')) lanzar();
+  });
+  return lanzar;
 }

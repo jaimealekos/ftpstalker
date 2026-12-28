@@ -167,7 +167,7 @@
       h("div", { class: "av__item av__quiet" }, quiet.row, quiet.fold))));
     retry.hidden = true;
     root.replaceChildren(h("h2", {}, title),
-      h("p", { class: "av__intro" }, "Enciende las vías por las que quieres enterarte."), alertBox, retry, list, whenFold);
+      alertBox, retry, list, whenFold);
     setFold(whenFold, false);
 
     /** Lanza una petición y dibuja el estado que devuelva, salvo que ya haya otro más nuevo. */
@@ -407,7 +407,7 @@
           [["iphone", "iPhone"], ["android", "Android"]].map(([value, text]) => h("label", {},
             h("input", { type: "radio", name, checked: value === detected, onchange: () => { phone = value; show(); } }), h("span", {}, text))));
         phone = detected;
-        const node = h("div", { class: "av__form" }, h("p", {}, "¿Qué teléfono tienes?"), choice, help);
+        const node = h("div", { class: "av__form" }, h("p", {}, "Tu teléfono"), choice, help);
         return createForm({ node, update(channel) {
           current = channel;
           node.hidden = !channel.topic;

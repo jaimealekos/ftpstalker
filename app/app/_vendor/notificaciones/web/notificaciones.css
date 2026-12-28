@@ -16,7 +16,6 @@
 .av ul { padding: 0; list-style: none; }
 .av h2 { font-size: 1.25em; line-height: 1.3; }
 .av h3 { font-size: 1em; }
-.av__intro { color: var(--_soft); margin-top: .25em !important; }
 .av__list { margin-top: 1em !important; border-top: 1px solid var(--_line); }
 .av__item { border-bottom: 1px solid var(--_line); }
 .av__row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 1em; min-height: 4em; }

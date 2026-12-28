@@ -18,19 +18,21 @@ import tempfile
 import unittest
 
 from app.auth import Auth
+from app.cifrado import Cifrador
 from app.store import Store
 
 E = collections.namedtuple("E", "ruta tipo tam fecha")
 
 PROG = {"cada": 6, "unidad": "horas", "ancla": "2026-08-25T09:00",
         "dias_semana": [0, 1, 2, 3, 4, 5, 6]}
+LLAVE_PRUEBA = bytes(range(32))
 
 
 class TestStore(unittest.TestCase):
 
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="ftpstalker_test_")
-        self.store = Store(self.dir)
+        self.store = Store(self.dir, Cifrador(LLAVE_PRUEBA))
 
     def tearDown(self):
         self.store.cerrar()

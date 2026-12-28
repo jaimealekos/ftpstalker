@@ -1309,11 +1309,21 @@
    ============================================================ */
 
 /* Estas dos pantallas son la cara del producto: la cabecera ya lleva el
-   título y aquí no se repite marca ni halo. La tarjeta se queda a la
-   izquierda, dentro del margen de página, con space-6 arriba. */
+   título y aquí no se repite marca ni halo. La tarjeta va centrada en la
+   ventana (aquí no se sigue el manual, a propósito): por eso la vista suelta
+   aquí su ancho máximo, que la dejaría centrada solo en la columna. */
+.vista:has(> .acceso) { max-width: none; }
 .acceso {
-  display: flex; flex-direction: column; align-items: flex-start;
+  display: flex; flex-direction: column; align-items: center;
   padding-top: var(--space-6);
+}
+/* También en alto, en lo que dejan libre la cabecera y los rellenos de la
+   vista. En móvil no: el teclado taparía media tarjeta. */
+@media (min-width: 720px) {
+  .acceso {
+    justify-content: center; padding-top: 0;
+    min-height: calc(100vh - var(--alto-cabecera) - var(--space-5) - var(--space-8));
+  }
 }
 .acceso-tarjeta {
   width: 100%; max-width: 23rem;
@@ -1334,6 +1344,8 @@
   font-size: var(--txt-s); color: var(--texto-2);
   text-wrap: pretty;
 }
+/* Sin frase de entrada, el título deja el mismo aire antes de los campos. */
+.acceso-tarjeta h1 + .campo { margin-top: var(--e5); }
 .acceso-tarjeta .boton { width: 100%; margin-top: var(--e2); }
 .acceso-error {
   margin-top: var(--e3);
@@ -1344,8 +1356,73 @@
   margin-top: var(--e5);
   max-width: 23rem;
   font-size: var(--txt-xs); color: var(--texto-3);
-  text-align: left; text-wrap: pretty;
+  text-align: center; text-wrap: pretty;
 }
+
+/* ============================================================
+   «Acerca de»
+   ============================================================ */
+
+/* El <dialog> ocupa la ventana entera y hace de velo: así el color sale de las
+   fichas del tema, que ::backdrop no hereda en todos los navegadores. */
+.acerca {
+  --asoma: var(--space-3);
+  position: fixed; inset: 0;
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: var(--space-5) var(--page-margin-small); border: 0;
+  background: var(--velo); color: var(--texto);
+  overscroll-behavior: contain;
+}
+/* minmax(0, …): la fila no crece con la caja, y así esta se desplaza por dentro. */
+.acerca[open] { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; }
+.acerca::backdrop { background: none; }
+.acerca-caja {
+  position: relative;
+  width: 100%; max-width: 60rem; max-height: 100%;
+  display: flex;
+}
+/* La foto de antes: la misma escuadra del logo, con su blanco hasta la de ahora. */
+.acerca-antes {
+  --brazo: calc(var(--asoma) * .75);
+  position: absolute; inset: 0;
+  background: var(--color-text);
+  clip-path: polygon(0 0, 100% 0, 100% var(--brazo), var(--brazo) var(--brazo), var(--brazo) 100%, 0 100%);
+  transform: translate(calc(var(--asoma) * -1), calc(var(--asoma) * -1));
+}
+.acerca-ahora {
+  position: relative;
+  width: 100%; overflow: auto;
+  padding: var(--space-7) var(--space-5) var(--space-5);
+  background: var(--capa-1);
+}
+/* Fuera de lo que se desplaza: en una pantalla baja sigue a mano. */
+.acerca-cerrar { position: absolute; z-index: 1; top: var(--space-2); right: var(--space-2); background: var(--capa-1); }
+.acerca-marca { display: block; width: 100%; height: auto; overflow: visible; }
+.acerca-ficheros { fill: var(--capa-1); transition: opacity var(--duration-slow) linear; }
+[data-animando] .acerca-ficheros { opacity: 0; transition-duration: var(--duration-fast); }
+.acerca-textos {
+  display: grid; gap: var(--space-5);
+  margin-top: var(--space-5); padding-top: var(--space-5);
+  border-top: var(--rule-width) solid var(--color-rule-strong);
+}
+.acerca-textos h2 { font-size: var(--txt-l); }
+.acerca-textos h3 { font-size: var(--txt-s); font-weight: 400; color: var(--texto-2); }
+.acerca-textos a { color: var(--color-accent-text); text-decoration: underline; text-underline-offset: .2em; overflow-wrap: anywhere; }
+@media (min-width: 720px) {
+  .acerca { --asoma: var(--space-5); padding: var(--space-7); }
+  .acerca-ahora { padding: var(--space-8) var(--space-7) var(--space-7); }
+  .acerca-textos { margin-top: var(--space-6); }
+}
+/* Con menos, la dirección del repositorio se partiría en dos. */
+@media (min-width: 900px) {
+  .acerca-textos { grid-template-columns: 1fr auto auto; gap: var(--space-7); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .acerca { animation: c-aparecer var(--v-3) var(--sal) both; }
+  /* Mismos tiempos que logo.js: T_SEPARAR 1880 y DURACION 2800. */
+  .acerca-antes { animation: v-foto-antes 920ms cubic-bezier(.5, 0, .2, 1.25) 1880ms backwards; }
+}
+@keyframes v-foto-antes { from { transform: none; } }
 
 /* ============================================================
    Responsive

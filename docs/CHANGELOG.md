@@ -1,19 +1,29 @@
-# Changelog
+# Registro de cambios
+
+## 1.2.0 — 2026-12-28
+
+- Las contraseñas de FTP y la configuración de las vías de aviso se guardan cifradas con AES-256-GCM. Las que ya estaban se cifran en el primer arranque y se borra lo que quedaba de ellas en la base de datos.
+- La llave del cifrado se guarda fuera de la carpeta de datos.
+- El panel sirve HTTPS con un certificado propio (TLS 1.3) o detrás de un proxy HTTPS en la misma máquina, con cookies seguras y redirección desde HTTP.
+- Al arrancar, el programa avisa si el panel está abierto a la red sin HTTPS.
+- El logotipo abre la ventana «Acerca de», con la versión, los créditos y la dirección del repositorio.
+- La pantalla de acceso va centrada en la ventana.
+- El manual y el registro de cambios pasan a estar en español, como el programa.
 
 ## 1.1.0 — 2026-12-27
 
-First public version.
+Primera versión pública.
 
-- Alerts by email, Telegram, ntfy, webhook or a bell in the panel, with rules per kind of change, name, folder and importance, tried against the stored history.
-- Alerts of its own for each server, or none.
-- New logo and new look of the panel, in dark and light.
-- A folder without read permission no longer blocks every scan after the first one.
-- File names with invalid characters no longer make a server fail.
-- A new link to a folder no longer records false additions and deletions.
-- Deleting a server during a scan no longer mixes its data with those of another.
-- Changing the host or the path of a server starts a new reference snapshot instead of recording false changes.
-- The installer updates piece by piece and never moves the data folder.
+- Avisos por correo, Telegram, ntfy, webhook o una campana en el panel, con reglas por tipo de cambio, nombre, carpeta e importancia, que se prueban con el histórico guardado.
+- Avisos propios para cada servidor, o ninguno.
+- Logotipo y aspecto del panel nuevos, en oscuro y en claro.
+- Una carpeta sin permiso de lectura ya no impide todos los escaneos posteriores al primero.
+- Los nombres de fichero con caracteres no válidos ya no hacen fallar un servidor.
+- Un enlace nuevo a una carpeta ya no registra altas y borrados falsos.
+- Borrar un servidor durante un escaneo ya no mezcla sus datos con los de otro.
+- Cambiar el host o la ruta de un servidor empieza una foto de referencia nueva en vez de registrar cambios falsos.
+- El instalador actualiza pieza a pieza y nunca mueve la carpeta de datos.
 
 ## 1.0.0 — 2026-08-25
 
-- Scheduled scans over FTP and FTPS, change history, explorer and comparison of snapshots in a web panel.
+- Escaneos programados por FTP y FTPS, histórico de cambios, explorador y comparación de fotos en un panel web.

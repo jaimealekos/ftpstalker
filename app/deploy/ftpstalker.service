@@ -17,6 +17,12 @@ User=usuario
 WorkingDirectory=/home/usuario/.local/share/ftpstalker
 # Para verlo desde otras máquinas, cambia 127.0.0.1 por la IP de este equipo,
 # pero crea antes la cuenta: hasta entonces, la crea el primero que entre.
+# Panel detrás de un proxy HTTPS de esta máquina (lo explica el README):
+#Environment=FTPSTALKER_URL=https://equipo.example.ts.net
+# Llave de las contraseñas cifrada por systemd, en vez de ~/.config/ftpstalker/llave:
+#   openssl rand -hex 32 | sudo systemd-creds encrypt --name=ftpstalker-llave - /etc/credstore.encrypted/ftpstalker-llave
+# Si ya hay contraseñas guardadas, cifra el fichero de llave actual en vez de crear otra.
+#LoadCredentialEncrypted=ftpstalker-llave
 ExecStart=/usr/bin/python3 ftpstalker.py 127.0.0.1 9104
 Restart=on-failure
 RestartSec=10

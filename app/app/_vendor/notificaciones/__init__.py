@@ -5,6 +5,6 @@ from __future__ import annotations
 from .api import handle
 from .service import EmailContent, Notice, Notifier
 
-__version__ = "1.0.4"
+__version__ = "1.1.1"
 
 __all__ = ["Notifier", "Notice", "EmailContent", "handle", "__version__"]

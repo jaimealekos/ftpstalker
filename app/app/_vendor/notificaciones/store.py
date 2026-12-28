@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
 import threading
@@ -14,6 +15,12 @@ from typing import Any
 
 
 USER_VERSION = 1
+CIPHER_PREFIX = "enc:"
+CLEANUP_KEY = "cifrado_limpieza"
+_CIPHER_ERROR = (
+    "La configuración de notificaciones está cifrada y falta la clave "
+    "para descifrarla."
+)
 
 
 @dataclass(frozen=True)
@@ -66,9 +73,10 @@ def _parse_iso(value: str | None) -> datetime | None:
 class Store:
     """Acceso a la base SQLite. Todo el SQL del módulo vive aquí."""
 
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, cipher: Any = None):
         self.path = str(path)
         self._memory = self.path == ":memory:"
+        self._cipher = cipher
         self._lock = threading.RLock()
         if not self._memory:
             base = Path(self.path)
@@ -86,9 +94,17 @@ class Store:
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA busy_timeout = 15000")
         self._conn.execute("PRAGMA foreign_keys = ON")
+        # Lo que se sobrescribe al cifrar o borrar se pone a cero en la página;
+        # si no, el JSON en claro seguiría en los huecos libres del fichero.
+        self._conn.execute("PRAGMA secure_delete = ON")
         if not self._memory:
             self._conn.execute("PRAGMA journal_mode = WAL")
-        self._init_schema()
+        try:
+            self._init_schema()
+            self._prepare_config()
+        except BaseException:
+            self._conn.close()
+            raise
 
     def close(self) -> None:
         with self._lock:
@@ -119,58 +135,139 @@ class Store:
                     "La base de datos de notificaciones fue creada por una versión "
                     "más nueva que este programa. Actualiza el programa."
                 )
-            if version == USER_VERSION:
-                return
             with self.transaction():
+                # Tabla interna para la marca de limpieza del cifrado; se crea
+                # también en bases existentes sin subir user_version.
                 self._conn.execute(
-                    "CREATE TABLE IF NOT EXISTS config("
+                    "CREATE TABLE IF NOT EXISTS meta("
                     " key TEXT PRIMARY KEY, value TEXT NOT NULL)"
                 )
+                if version != USER_VERSION:
+                    self._conn.execute(
+                        "CREATE TABLE IF NOT EXISTS config("
+                        " key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+                    )
+                    self._conn.execute(
+                        "CREATE TABLE IF NOT EXISTS notices("
+                        " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                        " created_at TEXT NOT NULL,"
+                        " level TEXT NOT NULL,"
+                        " kind TEXT NOT NULL,"
+                        " title TEXT NOT NULL,"
+                        " body TEXT NOT NULL,"
+                        " url TEXT,"
+                        " data TEXT NOT NULL,"
+                        " html TEXT,"
+                        " in_app INTEGER NOT NULL DEFAULT 0,"
+                        " dedupe_key TEXT,"
+                        " expires_at TEXT)"
+                    )
+                    self._conn.execute(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS notices_dedupe"
+                        " ON notices(dedupe_key) WHERE dedupe_key IS NOT NULL"
+                    )
+                    self._conn.execute(
+                        "CREATE INDEX IF NOT EXISTS notices_created"
+                        " ON notices(created_at)"
+                    )
+                    self._conn.execute(
+                        "CREATE TABLE IF NOT EXISTS deliveries("
+                        " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                        " notice_id INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE,"
+                        " channel TEXT NOT NULL,"
+                        " rhythm TEXT NOT NULL,"
+                        " due_at TEXT NOT NULL,"
+                        # Primer vencimiento: los reintentos mueven due_at, este no.
+                        " first_due_at TEXT NOT NULL,"
+                        " state TEXT NOT NULL DEFAULT 'pending',"
+                        " attempts INTEGER NOT NULL DEFAULT 0,"
+                        " UNIQUE(notice_id, channel))"
+                    )
+                    self._conn.execute(
+                        "CREATE INDEX IF NOT EXISTS deliveries_pending"
+                        " ON deliveries(state, channel, due_at)"
+                    )
+                    self._conn.execute(
+                        "CREATE TABLE IF NOT EXISTS incidents("
+                        " key TEXT PRIMARY KEY, opened_at TEXT NOT NULL)"
+                    )
+                    self._conn.execute(f"PRAGMA user_version = {USER_VERSION}")
+
+    # --- Cifrado de la configuración ---
+
+    def _cleanup_pending(self) -> bool:
+        row = self._conn.execute(
+            "SELECT value FROM meta WHERE key = ?", (CLEANUP_KEY,)
+        ).fetchone()
+        return row is not None and row["value"] == "pendiente"
+
+    def _cleanup_config_secrets(self) -> None:
+        # Fuera de transacción: VACUUM y checkpoint no admiten una abierta.
+        # Si no se puede (disco lleno, base ocupada), lo guardado ya está cifrado:
+        # se sigue, y la marca hace que se repita en la próxima apertura.
+        try:
+            self._conn.execute("VACUUM")
+            busy = not self._memory and self._conn.execute(
+                "PRAGMA wal_checkpoint(TRUNCATE)"
+            ).fetchone()[0]
+        except sqlite3.OperationalError as exc:
+            logging.getLogger(__name__).warning(
+                "Limpieza de la configuración antigua pendiente: %s", exc
+            )
+            return
+        if busy:
+            return
+        with self.transaction():
+            self._conn.execute("DELETE FROM meta WHERE key = ?", (CLEANUP_KEY,))
+
+    def _migrate_config(self) -> None:
+        rows = self._conn.execute("SELECT key, value FROM config").fetchall()
+        clear = [
+            (row["key"], row["value"])
+            for row in rows
+            if not str(row["value"]).startswith(CIPHER_PREFIX)
+        ]
+        if self._cipher is not None and clear:
+            with self.transaction():
                 self._conn.execute(
-                    "CREATE TABLE IF NOT EXISTS notices("
-                    " id INTEGER PRIMARY KEY AUTOINCREMENT,"
-                    " created_at TEXT NOT NULL,"
-                    " level TEXT NOT NULL,"
-                    " kind TEXT NOT NULL,"
-                    " title TEXT NOT NULL,"
-                    " body TEXT NOT NULL,"
-                    " url TEXT,"
-                    " data TEXT NOT NULL,"
-                    " html TEXT,"
-                    " in_app INTEGER NOT NULL DEFAULT 0,"
-                    " dedupe_key TEXT,"
-                    " expires_at TEXT)"
+                    "INSERT INTO meta(key, value) VALUES(?, 'pendiente')"
+                    " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (CLEANUP_KEY,),
                 )
-                self._conn.execute(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS notices_dedupe"
-                    " ON notices(dedupe_key) WHERE dedupe_key IS NOT NULL"
-                )
-                self._conn.execute(
-                    "CREATE INDEX IF NOT EXISTS notices_created"
-                    " ON notices(created_at)"
-                )
-                self._conn.execute(
-                    "CREATE TABLE IF NOT EXISTS deliveries("
-                    " id INTEGER PRIMARY KEY AUTOINCREMENT,"
-                    " notice_id INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE,"
-                    " channel TEXT NOT NULL,"
-                    " rhythm TEXT NOT NULL,"
-                    " due_at TEXT NOT NULL,"
-                    # Primer vencimiento: los reintentos mueven due_at, este no.
-                    " first_due_at TEXT NOT NULL,"
-                    " state TEXT NOT NULL DEFAULT 'pending',"
-                    " attempts INTEGER NOT NULL DEFAULT 0,"
-                    " UNIQUE(notice_id, channel))"
-                )
-                self._conn.execute(
-                    "CREATE INDEX IF NOT EXISTS deliveries_pending"
-                    " ON deliveries(state, channel, due_at)"
-                )
-                self._conn.execute(
-                    "CREATE TABLE IF NOT EXISTS incidents("
-                    " key TEXT PRIMARY KEY, opened_at TEXT NOT NULL)"
-                )
-                self._conn.execute(f"PRAGMA user_version = {USER_VERSION}")
+                for key, value in clear:
+                    context = f"config:{key}"
+                    encrypted = CIPHER_PREFIX + self._cipher.encrypt(value, context)
+                    if self._cipher.decrypt(
+                        encrypted[len(CIPHER_PREFIX):], context
+                    ) != value:
+                        raise RuntimeError(
+                            "No se pudo comprobar un valor cifrado al migrar "
+                            "la configuración."
+                        )
+                    self._conn.execute(
+                        "UPDATE config SET value = ? WHERE key = ?",
+                        (encrypted, key),
+                    )
+        if self._cleanup_pending():
+            self._cleanup_config_secrets()
+
+    def _verify_config(self) -> None:
+        rows = self._conn.execute("SELECT key, value FROM config").fetchall()
+        if self._cipher is None:
+            if any(str(row["value"]).startswith(CIPHER_PREFIX) for row in rows):
+                raise RuntimeError(_CIPHER_ERROR)
+            return
+        for row in rows:
+            value = str(row["value"])
+            if not value.startswith(CIPHER_PREFIX):
+                continue
+            self._cipher.decrypt(
+                value[len(CIPHER_PREFIX):], f"config:{row['key']}"
+            )
+
+    def _prepare_config(self) -> None:
+        self._migrate_config()
+        self._verify_config()
 
     # --- Configuración ---
 
@@ -188,7 +285,20 @@ class Store:
             ).fetchone()
             if row is None:
                 return default
-            return json.loads(row["value"])
+            raw = str(row["value"])
+            if raw.startswith(CIPHER_PREFIX):
+                if self._cipher is None:
+                    raise RuntimeError(_CIPHER_ERROR)
+                raw = self._cipher.decrypt(
+                    raw[len(CIPHER_PREFIX):], f"config:{key}"
+                )
+            return json.loads(raw)
+
+    def _stored_config(self, key: str, value: Any) -> str:
+        text = json.dumps(value, ensure_ascii=False)
+        if self._cipher is None:
+            return text
+        return CIPHER_PREFIX + self._cipher.encrypt(text, f"config:{key}")
 
     def set_config(self, key: str, value: Any) -> None:
         with self._lock:
@@ -196,7 +306,7 @@ class Store:
                 self._conn.execute(
                     "INSERT INTO config(key, value) VALUES(?, ?)"
                     " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                    (key, json.dumps(value, ensure_ascii=False)),
+                    (key, self._stored_config(key, value)),
                 )
 
     def set_configs(self, values: dict[str, Any]) -> None:
@@ -206,7 +316,7 @@ class Store:
                     self._conn.execute(
                         "INSERT INTO config(key, value) VALUES(?, ?)"
                         " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                        (key, json.dumps(value, ensure_ascii=False)),
+                        (key, self._stored_config(key, value)),
                     )
 
     # --- Avisos y entregas ---

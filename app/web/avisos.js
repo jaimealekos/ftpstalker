@@ -230,7 +230,7 @@ function htmlCampoFallos(fallos, dep, pref) {
   return '<div class="campo"><label for="' + pref + '-fallos">Avisar tras N fallos seguidos</label>' +
     '<input type="number" id="' + pref + '-fallos" data-campo="fallos" min="1" max="50" value="' +
     dep.esc(fallos) + '">' +
-    '<div class="ayuda">Con 2 o más te ahorras los avisos por cortes pasajeros.</div></div>';
+    '<div class="ayuda">Con 2 o más no se avisa de los cortes breves.</div></div>';
 }
 
 function leerNivel(raiz) {
@@ -354,7 +354,7 @@ export function htmlAjustesAvisos() {
     '<div class="form-tarjeta avisos-tarjeta" id="av-reglas">' +
     '<h2>Avisos generales</h2>' +
     '<div class="ayuda">Valen para todos los servidores, salvo los que cambies abajo.</div>' +
-    '<p class="avisos-sin-via" id="av-sin-via" hidden>Nada saldrá todavía: activa arriba una vía.</p>' +
+    '<p class="avisos-sin-via" id="av-sin-via" hidden>No se envía ningún aviso: activa arriba una vía.</p>' +
     '<div id="av-reglas-lista" class="avisos-regla-lista"></div>' +
     '<div class="form-acciones">' +
     '<a class="boton" href="#/ajustes/aviso/nuevo">Nuevo aviso</a>' +
@@ -393,7 +393,7 @@ export function enlazarAjustesAvisos(raiz, dep) {
     if (!lista) return;
     const reglas = (estado && estado.reglas) || [];
     if (!reglas.length) {
-      lista.innerHTML = '<p class="ayuda">No hay ningún aviso. Crea uno para enterarte de lo que cambia.</p>';
+      lista.innerHTML = '<p class="ayuda">Aún no hay avisos.</p>';
       return;
     }
     let s = '';

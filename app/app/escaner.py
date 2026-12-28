@@ -11,6 +11,7 @@ tumbar el proceso.
 
 from __future__ import annotations
 
+from .cifrado import ErrorCifrado, MENSAJE_SIN_LLAVE
 from .ftpcliente import ClienteFtp, mensaje_error
 
 
@@ -24,7 +25,25 @@ def escanear(store, servidor_id, motivo, progreso=None):
     disco del NAS lleno, por ejemplo) el escaneo se cierra en error; si no, la
     fila se quedaria en 'corriendo' para siempre y ademas taparia el catch-up.
     """
-    srv = store.servidor_con_clave(servidor_id)
+    try:
+        srv = store.servidor_con_clave(servidor_id)
+    except ErrorCifrado:
+        # El escaneo consta en el historico con el motivo, no se pierde la
+        # fila ni se manda un 500: el usuario ve que clave hay que reescribir.
+        if store.servidor(servidor_id) is None:
+            return {"error": "servidor inexistente"}
+        escaneo_id = store.abrir_escaneo(servidor_id, motivo)
+        try:
+            store.cerrar_escaneo_error(escaneo_id, MENSAJE_SIN_LLAVE)
+        except Exception as fallo:
+            print("escaner: no se pudo guardar el error del escaneo %s: %s"
+                  % (escaneo_id, fallo), flush=True)
+            return {"id": escaneo_id, "servidor_id": servidor_id,
+                    "estado": "error", "error": MENSAJE_SIN_LLAVE}
+        fila = store.escaneo(escaneo_id)
+        return fila if fila is not None else {
+            "id": escaneo_id, "servidor_id": servidor_id,
+            "estado": "error", "error": MENSAJE_SIN_LLAVE}
     if srv is None:
         return {"error": "servidor inexistente"}
 

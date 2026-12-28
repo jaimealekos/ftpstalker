@@ -152,6 +152,7 @@ class Notifier:
         clock: Callable[[], datetime] = _now_utc,
         channels: Mapping[str, Any] = CHANNELS,
         on_event: Callable[[str, str], None] | None = None,
+        cipher: Any = None,
     ):
         if not isinstance(app_name, str) or not app_name:
             raise ValueError("El nombre de la aplicación es obligatorio.")
@@ -164,7 +165,7 @@ class Notifier:
         self._clock = clock
         self._channels = dict(channels)
         self._on_event = on_event
-        self._store = Store(path)
+        self._store = Store(path, cipher=cipher)
         self._meta_lock = RLock()
         self._tick_lock = Lock()
         self._thread_lock = Lock()

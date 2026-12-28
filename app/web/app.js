@@ -3,6 +3,7 @@
    Organización: iconos · utilidades · api · estado global · componentes · vistas · router. */
 
 import { animarLogo } from './logo.js';
+import { abrirAcerca } from './acerca.js';
 import { montarCampana, htmlAjustesAvisos, enlazarAjustesAvisos, vistaRegla, vistaAvisosServidor } from './avisos.js';
 
 /* ============================================================
@@ -896,7 +897,7 @@ function textoMas(quedan) {
 // segundos en montarse, y el resto se pide o se enseña de quinientas en quinientas.
 function htmlListaCambios(filas, total, mostradas) {
   if (!filas.length) {
-    return '<div class="fila-mas">nada que enseñar con estos filtros</div>';
+    return '<div class="fila-mas">ningún cambio con estos filtros</div>';
   }
   const limite = mostradas == null ? PASO_LISTA : mostradas;
   const render = filas.slice(0, limite);
@@ -2210,7 +2211,7 @@ function vistaComparar(id, consulta) {
     if (!destino) return;
     destino.innerHTML =
       '<div class="vacio vacio--encaja">' + ico('comparar', 36) +
-      '<h2>Aún no hay qué comparar</h2><p>Para comparar hacen falta al menos dos fotos distintas. Deja al vigilante trabajar un poco más.</p>' +
+      '<h2>Aún no hay qué comparar</h2><p>Para comparar hacen falta al menos dos fotos distintas.</p>' +
       '<a class="boton" href="#/srv/' + id + '">Ir al servidor</a></div>';
   };
 
@@ -2291,7 +2292,7 @@ function vistaComparar(id, consulta) {
         };
         zona.innerHTML = '<div class="vacio vacio--encaja">' + ico('comparar', 36) +
           '<h2>Las dos fotos son idénticas</h2>' +
-          '<p>Ni un archivo se movió entre <span class="mono">' + esc(fechaDe(selA)) +
+          '<p>Ningún cambio entre <span class="mono">' + esc(fechaDe(selA)) +
           '</span> y <span class="mono">' + esc(fechaDe(selB)) + '</span>.</p></div>';
         return;
       }
@@ -2737,7 +2738,7 @@ async function vistaAjustes() {
     esc(aj.usuario || '') + '"></div>' +
     '<div class="campo"><label for="aj-usuario-clave">Tu contraseña</label>' +
     '<input type="password" id="aj-usuario-clave" autocomplete="current-password">' +
-    '<div class="ayuda">Te la pedimos para confirmar que eres tú: con una sesión abierta, nadie podrá cambiarte el nombre sin ella.</div></div>' +
+    '<div class="ayuda">Hace falta para cambiar el nombre, aunque la sesión esté abierta.</div></div>' +
     '<button type="submit" class="boton">' + ico('usuario', 15) + 'Cambiar nombre</button>' +
     '</form>' +
     '<div class="ajuste-separa"></div>' +
@@ -2856,7 +2857,6 @@ function vistaLogin() {
     '<div class="acceso">' +
     '<form class="acceso-tarjeta" id="form-login">' +
     '<h1>Entrar</h1>' +
-    '<p class="intro">El vigilante sigue trabajando aunque no estés; entra para ver qué ha cazado.</p>' +
     '<div class="campo"><label for="l-usuario">Usuario</label>' +
     '<input type="text" id="l-usuario" autocomplete="username" autofocus></div>' +
     '<div class="campo"><label for="l-clave">Contraseña</label>' +
@@ -2898,7 +2898,7 @@ function vistaSetup() {
     '<div class="acceso">' +
     '<form class="acceso-tarjeta" id="form-setup">' +
     '<h1>Primer arranque</h1>' +
-    '<p class="intro">Crea la cuenta de administración. Es la única que habrá: apunta bien la contraseña.</p>' +
+    '<p class="intro">Crea la cuenta de administración. Solo puede haber una.</p>' +
     '<div class="campo"><label for="s-usuario">Usuario</label>' +
     '<input type="text" id="s-usuario" autocomplete="username" autofocus></div>' +
     '<div class="campo"><label for="s-clave">Contraseña <span class="terc">(mínimo 8)</span></label>' +
@@ -2945,8 +2945,8 @@ function vista404(mensaje) {
   tituloPestana('no encontrado');
   vista.innerHTML =
     '<div class="vacio vacio--alto">' + ico('buscar', 40) +
-    '<h2>Aquí no hay nada</h2>' +
-    '<p>' + esc(mensaje || 'Esa dirección no lleva a ninguna parte.') + '</p>' +
+    '<h2>Página no encontrada</h2>' +
+    '<p>' + esc(mensaje || 'Esa dirección no existe.') + '</p>' +
     '<a class="boton" href="#/">Volver al panel</a></div>';
 }
 
@@ -3054,7 +3054,7 @@ async function arrancar() {
   } catch (e) {
     vista.innerHTML =
       '<div class="vacio vacio--alto">' + ico('alerta', 40) +
-      '<h2>Sin conexión</h2><p>No se pudo hablar con el servidor de ftpstalker. ¿Está arrancado?</p>' +
+      '<h2>Sin conexión</h2><p>No se pudo conectar con el servidor de ftpstalker. Comprueba que está en marcha.</p>' +
       '<button class="boton" id="btn-reintentar">Reintentar</button></div>';
     vista.querySelector('#btn-reintentar').addEventListener('click', () => location.reload());
     setTimeout(arrancar, 8000);
@@ -3074,4 +3074,8 @@ async function arrancar() {
 setInterval(() => actualizarRelativos(document), 60000);
 
 animarLogo(document.querySelector('.marca'), document.getElementById('logo-trazo'));
+document.getElementById('marca-icono').addEventListener('click', (e) => {
+  // sin sesión el servidor no dice su versión: tampoco la que quedó de antes de salir
+  abrirAcerca(e.currentTarget, app.auth ? esc(app.version) : '', ico('x', 20));
+});
 arrancar();

@@ -24,6 +24,8 @@ import threading
 import time
 import urllib.parse
 
+from .cifrado import ErrorCifrado
+
 
 class ReglaInvalida(ValueError):
     """Regla de aviso que no cumple el contrato."""
@@ -473,10 +475,24 @@ class HoraLocal(datetime.tzinfo):
         return local.replace(tzinfo=self, fold=fold)
 
 
+class _AdaptadorCifrador(object):
+    """Adapta app.cifrado.Cifrador al protocolo encrypt/decrypt de la librería."""
+
+    def __init__(self, cifrador):
+        self._cifrador = cifrador
+
+    def encrypt(self, text, context):
+        return self._cifrador.cifrar(text, context)
+
+    def decrypt(self, value, context):
+        return self._cifrador.descifrar(value, context)
+
+
 class Avisos(object):
     """Reglas de aviso del usuario y puente con la librería de envío."""
 
-    def __init__(self, store, datadir, crear_notifier=None):
+    def __init__(self, store, datadir, cifrador=None, crear_notifier=None,
+                 apagado=""):
         self.store = store
         self.datadir = datadir
         self._lock = threading.RLock()
@@ -484,6 +500,10 @@ class Avisos(object):
         self._handle = None
         self.disponible = False
         self.motivo = ""
+
+        if apagado:
+            self.motivo = apagado
+            return
 
         if sys.version_info < (3, 12):
             self.motivo = (
@@ -506,6 +526,12 @@ class Avisos(object):
                 "app_url": url_panel or None,
                 "on_event": _evento,
             }
+            if cifrador is not None:
+                if not (callable(getattr(cifrador, "cifrar", None)) and
+                        callable(getattr(cifrador, "descifrar", None))):
+                    raise TypeError(
+                        "el cifrador de avisos no tiene cifrar/descifrar")
+                opciones["cipher"] = _AdaptadorCifrador(cifrador)
             if crear_notifier is not None:
                 self._notifier = crear_notifier(ruta, **opciones)
             else:
@@ -515,6 +541,15 @@ class Avisos(object):
             self._handle = handle
             self.disponible = True
             self.motivo = ""
+        except ErrorCifrado:
+            self._notifier = None
+            self._handle = None
+            self.disponible = False
+            self.motivo = (
+                "No se puede descifrar la configuración de las notificaciones: "
+                "falta la llave con la que se guardó. Recupera esa llave o "
+                "borra notificaciones.db de la carpeta de datos, reinicia y "
+                "configura las vías otra vez.")
         except Exception as exc:
             self._notifier = None
             self._handle = None

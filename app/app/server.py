@@ -28,6 +28,7 @@ import json
 import os
 import re
 import socket
+import ssl
 import threading
 import time
 import urllib.parse
@@ -35,7 +36,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __version__, ftpcliente
 from . import planificador as planificador_mod
+from . import tls as tls_mod
 from .avisos import ReglaInvalida
+from .cifrado import ErrorCifrado
 
 RAIZ_WEB = os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "web")
@@ -348,6 +351,63 @@ class Peticion(BaseHTTPRequestHandler):
     def log_message(self, formato, *args):
         pass  # el ruido por peticion no aporta; los errores van aparte
 
+    # ------------------------------------------------------------ HTTPS
+    def _extremo_loopback(self):
+        """True si el otro extremo es loopback (costura para las pruebas)."""
+        host = (self.client_address or ("",))[0]
+        try:
+            ip = ipaddress.ip_address(str(host).split("%", 1)[0])
+        except ValueError:
+            return False
+        return ip.is_loopback
+
+    def _es_segura(self):
+        """True si esta peticion llega por HTTPS (nativo o proxy local)."""
+        cfg = getattr(self.server, "tls", None)
+        if cfg is None:
+            return False
+        if cfg.nativo:
+            return True
+        if not cfg.url:
+            return False
+        return (self._extremo_loopback()
+                and self.headers.get("X-Forwarded-Proto") == "https")
+
+    def _ip_cliente(self):
+        """IP para el freno de login; detras del proxy local, la del cliente."""
+        cfg = getattr(self.server, "tls", None)
+        if cfg is not None and cfg.url and self._extremo_loopback():
+            crudo = ", ".join(self.headers.get_all("X-Forwarded-For") or [])
+            ultimo = crudo.rsplit(",", 1)[-1].strip()
+            if ultimo:
+                try:
+                    return str(ipaddress.ip_address(ultimo))
+                except ValueError:
+                    pass
+        return self.client_address[0]
+
+    def _ruta_destino(self):
+        """self.path seguro para pegarle a la URL publica."""
+        ruta = self.path or ""
+        if not ruta.startswith("/") or any(
+                ord(c) < 32 or 127 <= ord(c) <= 159 for c in ruta):
+            return "/"
+        return ruta
+
+    def _exigir_segura(self, metodo):
+        """Con URL publica, corta lo que no llega por HTTPS. True si corta."""
+        cfg = getattr(self.server, "tls", None)
+        if cfg is None or not cfg.url or self._es_segura():
+            return False
+        if metodo in ("GET", "HEAD"):
+            self._responder(
+                308, "", cabeceras={"Location": cfg.url + self._ruta_destino()})
+        else:
+            self._descartar_cuerpo()
+            self._json({"error": "esta direccion solo atiende por HTTPS: %s"
+                                 % cfg.url, "url": cfg.url}, 403)
+        return True
+
     def _responder(self, codigo, cuerpo, tipo="text/plain; charset=utf-8",
                    cabeceras=None):
         if isinstance(cuerpo, str):
@@ -356,7 +416,10 @@ class Peticion(BaseHTTPRequestHandler):
         self.send_header("Content-Type", tipo)
         self.send_header("Content-Length", str(len(cuerpo)))
         # nosniff en todo: ni el JSON ni un estatico deben poder
-        # reinterpretarse como otra cosa en el navegador
+        # reinterpretarse como otra cosa en el navegador.
+        # Sin Strict-Transport-Security a proposito: la cabecera obliga a
+        # todo el nombre, no a un puerto, y dejaria sin acceso a otros
+        # servicios HTTP de esta misma maquina.
         cab = {"Cache-Control": "no-store",
                "X-Content-Type-Options": "nosniff"}
         if self.close_connection:
@@ -391,24 +454,35 @@ class Peticion(BaseHTTPRequestHandler):
                          "public, max-age=3600" if cache else "no-cache"})
 
     # ------------------------------------------------------ sesion y cuerpo
+    def _nombre_cookie(self):
+        """__Host- en conexion segura; el nombre de siempre en HTTP."""
+        return ("__Host-" + COOKIE) if self._es_segura() else COOKIE
+
     def _sesion_ok(self):
         # A mano y no con SimpleCookie: esta tira la cabecera entera si otra
         # aplicacion del mismo host puso una cookie rara, y las cookies se
         # comparten entre puertos.
+        nombre_cookie = self._nombre_cookie()
         for trozo in self.headers.get("Cookie", "").split(";"):
             nombre, _igual, valor = trozo.strip().partition("=")
-            if nombre == COOKIE and self.ctx.auth.cookie_valida(
+            if nombre == nombre_cookie and self.ctx.auth.cookie_valida(
                     urllib.parse.unquote(valor)):
                 return True
         return False
 
     def _cookie_sesion(self):
         valor = self.ctx.auth.cookie_nueva()
-        return ("%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax"
-                % (COOKIE, urllib.parse.quote(valor), DIAS_SESION * 86400))
+        # SameSite=Lax y no Strict: Strict rompe entrar desde el enlace de
+        # un aviso en otra web.
+        seguro = "; Secure" if self._es_segura() else ""
+        return ("%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax%s"
+                % (self._nombre_cookie(), urllib.parse.quote(valor),
+                   DIAS_SESION * 86400, seguro))
 
     def _cookie_borrada(self):
-        return "%s=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" % COOKIE
+        seguro = "; Secure" if self._es_segura() else ""
+        return ("%s=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax%s"
+                % (self._nombre_cookie(), seguro))
 
     def _es_json(self):
         tipo = (self.headers.get("Content-Type") or "").split(";")[0]
@@ -496,11 +570,23 @@ class Peticion(BaseHTTPRequestHandler):
         if origen == "null":
             return False         # iframe con sandbox, file://... nada bueno
         try:
-            neto = urllib.parse.urlsplit(origen).netloc.strip().lower()
+            partes = urllib.parse.urlsplit(origen)
+            neto = partes.netloc.strip().lower()
+            esquema = partes.scheme.lower()
         except ValueError:
             return False
         if not neto:
             return False
+        # En conexion segura un origen http:// no vale aunque el nombre sea
+        # el nuestro: el navegador estaria mezclando esquemas.
+        if self._es_segura() and esquema == "http":
+            return False
+        cfg = getattr(self.server, "tls", None)
+        if cfg is not None and cfg.url:
+            # Con direccion publica fija solo vale esa, puerto incluido: otro
+            # servicio de la misma maquina es para el navegador el mismo
+            # sitio y SameSite no lo frena.
+            return origen.strip().lower() == cfg.url.lower()
         if neto == (self.headers.get("Host") or "").strip().lower():
             return True
         control = getattr(self.server, "hosts", None)
@@ -511,8 +597,17 @@ class Peticion(BaseHTTPRequestHandler):
             control.solo_nombre(neto) in control.nombres
 
     # ----------------------------------------------------------------- GET
+    def do_HEAD(self):
+        if not self._host_ok():
+            return
+        if self._exigir_segura("HEAD"):
+            return
+        self.send_error(501, "Unsupported method ('HEAD')")
+
     def do_GET(self):
         if not self._host_ok():
+            return
+        if self._exigir_segura("GET"):
             return
         partes = urllib.parse.urlsplit(self.path)
         ruta = partes.path
@@ -747,6 +842,8 @@ class Peticion(BaseHTTPRequestHandler):
     def _escritura(self, metodo):
         if not self._host_ok():
             return
+        if self._exigir_segura(metodo):
+            return
         ruta = urllib.parse.urlsplit(self.path).path
         # los returns tempranos vacian el cuerpo primero: si no, con
         # keep-alive esos bytes se leerian como la siguiente peticion
@@ -774,6 +871,8 @@ class Peticion(BaseHTTPRequestHandler):
                 self._put(seg, datos)
             else:
                 self._delete(seg)
+        except ErrorCifrado as e:   # su mensaje dice que hacer
+            self._json({"error": str(e)}, 400)
         except Exception as e:  # jamas una traza al cliente
             print("ERROR api %s %s: %s" % (metodo, ruta, e), flush=True)
             self._json({"error": "error interno"}, 500)
@@ -800,7 +899,7 @@ class Peticion(BaseHTTPRequestHandler):
                     {"error": "usuario y clave tienen que ser texto"}, 400)
             if self.ctx.auth.verificar(datos.get("usuario", ""),
                                        datos.get("clave", ""),
-                                       self.client_address[0]):
+                                       self._ip_cliente()):
                 return self._json({"ok": True}, cabeceras={
                     "Set-Cookie": self._cookie_sesion()})
             return self._json({"error": "usuario o contrasena incorrectos"},
@@ -1013,20 +1112,64 @@ class Peticion(BaseHTTPRequestHandler):
                    cabeceras={"Set-Cookie": self._cookie_sesion()})
 
 
+class _ServidorHTTPS(ThreadingHTTPServer):
+    """ThreadingHTTPServer que hace el apretón TLS en el hilo de la peticion.
+
+    Accept() devuelve el socket crudo y el hilo de la peticion es quien
+    espera el handshake: un cliente que conecta y calla solo ocupa su hilo
+    (con el timeout de Peticion), nunca el bucle que acepta conexiones.
+    """
+
+    def finish_request(self, request, client_address):
+        ctx = getattr(self, "ssl_context", None)
+        if ctx is None:
+            return super(_ServidorHTTPS, self).finish_request(
+                request, client_address)
+        request.settimeout(Peticion.timeout)
+        try:
+            conexion = ctx.wrap_socket(request, server_side=True)
+        except (ssl.SSLError, OSError):
+            # apretón fallido: esa conexion se cierra y el servidor sigue,
+            # sin traza en la salida
+            try:
+                request.close()
+            except OSError:
+                pass
+            return
+        try:
+            super(_ServidorHTTPS, self).finish_request(
+                conexion, client_address)
+        finally:
+            try:
+                conexion.close()
+            except OSError:
+                pass
+
+
 def servir(bind, puerto, store, auth, planificador, hosts_extra=None,
-           avisos=None):
+           avisos=None, tls=None):
     """Construye el servidor listo para serve_forever() (lo arranca main).
 
     `hosts_extra`: nombres adicionales aceptados en la cabecera Host (los de
     un proxy o un dominio propio). Si no se pasan, se leen de la variable de
     entorno FTPSTALKER_HOSTS, separados por comas.
+    `tls`: configuracion de app/tls.py; None = HTTP sin nada.
     """
     if hosts_extra is None:
         hosts_extra = [h for h in
                        (os.environ.get("FTPSTALKER_HOSTS") or "").split(",")
                        if h.strip()]
-    servidor = ThreadingHTTPServer((bind, puerto), Peticion)
+    nombres = list(hosts_extra)
+    if tls is not None and tls.url:
+        nombre = urllib.parse.urlsplit(tls.url).hostname
+        if nombre:
+            nombres.append(nombre)
+    ssl_context = tls_mod.contexto(tls) \
+        if tls is not None and tls.nativo else None
+    servidor = _ServidorHTTPS((bind, puerto), Peticion)
     servidor.daemon_threads = True
+    servidor.tls = tls
+    servidor.ssl_context = ssl_context
     servidor.ctx = Contexto(store, auth, planificador, avisos=avisos)
-    servidor.hosts = ControlHost(bind, servidor.server_address[1], hosts_extra)
+    servidor.hosts = ControlHost(bind, servidor.server_address[1], nombres)
     return servidor
